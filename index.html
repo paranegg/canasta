@@ -288,6 +288,7 @@ button:focus-visible,select:focus-visible{outline:3px solid #f6d17d;outline-offs
 @media(min-width:680px) and (min-aspect-ratio:11/10) and (max-height:600px){
  #handWrap{--hand-cw:clamp(48px,12vh,72px)}
 }
+#lastPileTake:not(:empty){color:#ffe2a7;font-size:12px;line-height:1.35}
 </style>
 </head>
 <body>
@@ -304,7 +305,7 @@ button:focus-visible,select:focus-visible{outline:3px solid #f6d17d;outline-offs
     </section>
     <div id="mid">
      <div class="pilebox" id="stockBox"><div class="stack clickable" id="stock"></div><div class="cap" id="stockCap"></div></div>
-     <div id="status"><div class="turn" id="turnTxt"></div><div class="sub" id="subTxt"></div></div>
+     <div id="status"><div class="turn" id="turnTxt"></div><div class="sub" id="subTxt"></div><div class="sub" id="lastPileTake" aria-live="polite"></div></div>
      <div class="pilebox" id="pileBox"><div id="pile"><div class="stack clickable" id="pileStack"></div></div><div class="cap" id="pileCap"></div></div>
     </div>
     <section class="meld-lane" id="ourLane" aria-labelledby="myMeldLbl">
@@ -454,7 +455,7 @@ function newHand(){
  const N=S.N;
  S.stock=makeDeck();S.pile=[];S.frozen=false;S.hands=Array.from({length:N},()=>[]);S.melds=[{},{}];S.red3=[[],[]];
  S.initialDone=[false,false];S.startScore=[...S.score];S.snap=null;S.result=null;S.sel=new Set();S.outPerm=null;
- S.known=Array.from({length:N},()=>({}));S.discards=[];
+ S.known=Array.from({length:N},()=>({}));S.discards=[];S.lastPileTake=null;
  const per=N===4?11:15;
  for(let i=0;i<per;i++)for(let p=0;p<N;p++)S.hands[p].push(S.stock.pop());
  for(let p=0;p<N;p++)layRed3(p,true);
@@ -510,8 +511,8 @@ function playFlight(){
  const finish=()=>{el.remove();target.classList.remove('flight-arrival')};
  animation.onfinish=finish;animation.oncancel=finish;
 }
-function snap(p){const t=T(p);return{phase:S.phase,hand:[...S.hands[p]],melds:cloneMelds(S.melds[t]),red3:[...S.red3[t]],pile:[...S.pile],frozen:S.frozen,p,t}}
-function restore(){const s=S.snap;if(!s)return fail('되돌릴 게 없어요');flight=null;S.hands[s.p]=[...s.hand];S.melds[s.t]=cloneMelds(s.melds);S.red3[s.t]=[...s.red3];S.pile=[...s.pile];S.frozen=s.frozen;S.phase=s.phase;return{ok:true}}
+function snap(p){const t=T(p);return{phase:S.phase,hand:[...S.hands[p]],melds:cloneMelds(S.melds[t]),red3:[...S.red3[t]],pile:[...S.pile],frozen:S.frozen,lastPileTake:S.lastPileTake,p,t}}
+function restore(){const s=S.snap;if(!s)return fail('되돌릴 게 없어요');flight=null;S.hands[s.p]=[...s.hand];S.melds[s.t]=cloneMelds(s.melds);S.red3[s.t]=[...s.red3];S.pile=[...s.pile];S.frozen=s.frozen;S.lastPileTake=s.lastPileTake;S.phase=s.phase;return{ok:true}}
 function pick(p,ids){const out=[];for(const id of ids){const c=S.hands[p].find(x=>x.id===id);if(!c)return null;out.push(c)}return out}
 function removeFromHand(p,cards){const ids=new Set(cards.map(c=>c.id));S.hands[p]=S.hands[p].filter(c=>!ids.has(c.id))}
 function validateNew(cards){
@@ -573,7 +574,7 @@ function checkTake(p,ids){
  const t=top(),tm=T(p);if(!t)return fail('버림 더미가 비었어요');
  if(t.r==='3')return fail('검은 3은 가져갈 수 없어요');
  if(isWild(t))return fail('맨 위가 와일드면 가져갈 수 없어요');
- const sel=pick(p,ids);if(!sel)return fail('선택이 잘못됐어요');
+ const sel=pick(p,ids);if(!sel||new Set(ids).size!==ids.length)return fail('선택이 잘못됐어요');
  const nat=sel.filter(c=>!isWild(c));
  if(nat.some(c=>c.r!==t.r))return fail(`맨 위 카드(${cname(t)})와 같은 숫자와 와일드만 고를 수 있어요`);
  const ex=S.melds[tm][t.r],fr=frozenFor(tm);
@@ -601,11 +602,12 @@ function takePile(p,ids){
  const n=S.pile.length,t=T(p);
  removeFromHand(p,r.sel);
  const tc=r.t,rest=S.pile.slice(0,-1);
- queueFlight('#pileStack',`.mg[data-t="${t}"] [data-id="${tc.id}"]`,tc);
+ S.lastPileTake={p,card:tc,n};
+ queueFlight(`#pileStack [data-id="${tc.id}"]`,`.mg[data-t="${t}"] [data-id="${tc.id}"]`,tc);
  if(r.add)S.melds[t][tc.r].push(tc,...r.sel);else S.melds[t][tc.r]=[tc,...r.sel];
  rest.forEach(c=>{if(!isWild(c)&&c.r!=='3')S.known[p][c.r]=(S.known[p][c.r]||0)+1});
  S.hands[p].push(...rest);S.pile=[];S.frozen=false;layRed3(p,false);S.phase='play';
- return{ok:true,n,rank:tc.r};
+ return{ok:true,n,rank:tc.r,card:tc};
 }
 function discard(p,id){
  if(S.phase!=='play'||S.turn!==p)return fail('지금은 버릴 수 없어요');
@@ -747,7 +749,7 @@ async function aiTurn(p){
  let took=false;
  await wait(tempo.think);
  const tk=aiFindTake(p,lv);
- if(tk){const r=takePile(p,tk);if(r.ok){took=true;log(`${who(p)}가 버림 더미 ${r.n}장을 가져갔어요 (${r.rank})`,kind(p));sfx('take')}}
+ if(tk){const r=takePile(p,tk);if(r.ok){took=true;log(`${who(p)} · 맨 위 ${cname(r.card)}로 ${r.rank} 멜드, 더미 ${r.n}장 가져감`,kind(p));sfx('take')}}
  if(!took){const r=drawStock(p);if(S.phase==='over')return;log(`${who(p)}가 스톡에서 뽑았어요`,kind(p));sfx('draw');if(r.reds){log(`${who(p)}가 빨간 3을 ${r.reds}장 공개했어요`,kind(p));sfx('red3')}}
  render();await wait(pause);
  if(S.phase!=='play')return;
@@ -776,7 +778,14 @@ async function aiTurn(p){
  const sorted=[...S.hands[p]].sort((a,b)=>aiDiscardCost(p,a,lv)-aiDiscardCost(p,b,lv));
  let r=null;
  for(const c of sorted){r=await tryAct(p,()=>discard(p,c.id));if(r.ok)break}
- if(!r||!r.ok){restore();if(S.phase==='draw'){const d=drawStock(p);if(d.ok&&S.phase==='play')discard(p,S.hands[p][0].id)}return}
+ if(!r||!r.ok){
+  restore();
+  if(S.phase==='draw'){
+   const d=drawStock(p);
+   if(d.ok&&S.phase==='play')r=discard(p,S.hands[p][0].id);
+  }
+  if(!r||!r.ok)return;
+ }
  log(`${who(p)}가 ${cname(r.card)}을(를) 버렸어요`,kind(p));sfx('discard');
 }
 
@@ -836,15 +845,17 @@ function render(){
  $('#stock').innerHTML=S.stock.length?backs(Math.min(4,Math.ceil(S.stock.length/14)||1)).split('</div>').filter(Boolean).map((x,i)=>x.replace('class="back ',`style="left:${i*2}px;top:${-i*2}px" class="back `)+'</div>').join(''):'<div style="width:var(--cw);height:var(--ch);border:2px dashed rgba(255,255,255,.3);border-radius:9px"></div>';
  $('#stockCap').textContent=`스톡 ${S.stock.length}장`;
  const pile=S.pile,shown=pile.slice(-4);
- $('#pileStack').innerHTML=pile.length?shown.map((c,i)=>cardHTML(c,'',`style="left:${i*18}px"`)).join(''):'<div style="width:var(--cw);height:var(--ch);border:2px dashed rgba(255,255,255,.3);border-radius:9px"></div>';
- $('#pileStack').style.width=`calc(var(--cw) + ${Math.max(0,shown.length-1)*18}px)`;
+ $('#pileStack').innerHTML=pile.length?shown.map((c,i)=>i===shown.length-1?cardHTML(c,'',`style="left:${i*7}px" aria-label="맨 위 ${cname(c)}"`):`<div class="back" style="left:${i*7}px" aria-hidden="true"></div>`).join(''):'<div style="width:var(--cw);height:var(--ch);border:2px dashed rgba(255,255,255,.3);border-radius:9px"></div>';
+ $('#pileStack').style.width=`calc(var(--cw) + ${Math.max(0,shown.length-1)*7}px)`;
  $('#pile').className=S.frozen?'frozen':'';
  const tp=top();let badge='';
  if(S.frozen)badge='<span class="badge">❄ 얼어붙음</span>';else if(tp&&tp.r==='3')badge='<span class="badge stop">✖ 못 가져감</span>';
  $('#pile .badge')?.remove();$('#pile').insertAdjacentHTML('afterbegin',badge);
- $('#pileCap').textContent=`버림 더미 ${pile.length}장`+(!S.frozen&&!S.initialDone[0]?' · 우리 팀 최초 멜드 전(얼어붙음 적용)':'');
+ $('#pileCap').textContent=`버림 더미 ${pile.length}장`+(tp?` · 맨 위 ${cname(tp)}`:'')+(!S.frozen&&!S.initialDone[0]?' · 우리 팀 최초 멜드 전(얼어붙음 적용)':'');
  const over=S.phase==='over',mine=S.turn===0&&!over;
  $('#turnTxt').textContent=over?'판 종료':mine?'내 차례':`${who(S.turn)} 차례...`;
+ const pickup=S.lastPileTake;
+ $('#lastPileTake').textContent=pickup?`최근 가져감 · ${who(pickup.p)} · 맨 위 ${cname(pickup.card)} (${pickup.n}장)`:'';
  $('#subTxt').textContent=`${S.handNo+1}번째 판 · 우리 팀 최초 멜드 기준 ${minInitial(0)}점`;
  const need=minInitial(0);
  $('#initInfo').textContent=S.initialDone[0]?'최초 멜드 완료':(meldCount(0)?`최초 멜드 ${meldPts(0)} / ${need}점`:`최초 멜드 ${need}점 필요`);
@@ -908,7 +919,7 @@ async function hDraw(){
 }
 async function hTake(){
  const ids=[...S.sel],r=takePile(0,ids);if(!r.ok)return fail2(r);
- log(`버림 더미 ${r.n}장을 가져왔어요 (${r.rank} 멜드)`,'me');sfx('take');S.sel.clear();afterHuman();
+ log(`맨 위 ${cname(r.card)}로 ${r.rank} 멜드, 더미 ${r.n}장 가져옴`,'me');sfx('take');S.sel.clear();afterHuman();
 }
 async function hMeld(rank){
  const ids=[...S.sel],n=ids.length;if(!n){toast('카드를 먼저 선택하세요');return}
