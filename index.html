@@ -267,6 +267,27 @@ button:focus-visible,select:focus-visible{outline:3px solid #f6d17d;outline-offs
  #oppMelds .fan .card+.card{margin-left:calc(18px - var(--mw))}
  #oppMelds .tag{font-size:14px}
 }
+
+/* Compact landscape layout for 11-inch tablets and shorter browser viewports. */
+@media(min-width:680px) and (min-aspect-ratio:11/10) and (max-height:885px){
+ :root{--cw:clamp(46px,min(5.5vw,8vh),70px)}
+ #table{gap:3px;padding-inline:calc(12px + env(safe-area-inset-left)) calc(12px + env(safe-area-inset-right))}
+ #topbar{min-height:42px}
+ #topSeat .seat{padding-block:0}
+ #midRow{gap:8px}
+ .sideSeat{width:clamp(48px,5.7vw,69px)}
+ #centerCol{gap:8px 0}
+ #mid{padding-block:3px 4px;gap:clamp(16px,3.6vw,44px)}
+ .pilebox .cap{margin-top:7px}
+ .meld-lane .row-label{padding-block:5px}
+ .meld-lane .melds{padding-block:3px 6px}
+ #handWrap{--hand-cw:clamp(67px,min(9.4vw,12.7vh),108px);margin-top:1px;padding-top:22px;height:calc(var(--hand-cw)*1.4 + 28px)}
+ #actions{gap:6px}
+ #actions button{padding-inline:13px}
+}
+@media(min-width:680px) and (min-aspect-ratio:11/10) and (max-height:600px){
+ #handWrap{--hand-cw:clamp(48px,12vh,72px)}
+}
 </style>
 </head>
 <body>
