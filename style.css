@@ -183,7 +183,7 @@ button:focus-visible,select:focus-visible{outline:3px solid #f6d17d;outline-offs
  #table{padding-inline:calc(20px + env(safe-area-inset-left)) calc(20px + env(safe-area-inset-right))}
  #centerCol{max-width:1040px;margin-inline:auto}
  .sideSeat{width:clamp(76px,10vw,142px);justify-content:center;padding-top:0}
- #handWrap{--hand-cw:clamp(75px,min(8vw,12.4vh),112px);margin-top:6px}
+ #handWrap{--hand-cw:clamp(70px,min(7.5vw,11.7vh),105px);margin-top:6px}
  #mid{gap:clamp(22px,5vw,68px)}
 }
 @media (max-width:600px){
@@ -236,7 +236,7 @@ button:focus-visible,select:focus-visible{outline:3px solid #f6d17d;outline-offs
  #topSeat .backs .back,.sideSeat .vbacks .back{width:28px;height:37px}
 }
 @media (min-width:720px) and (min-aspect-ratio:11/10) and (min-height:600px){
- #handWrap{--hand-cw:clamp(81px,min(9.9vw,14vh),116px);padding-top:28px;height:calc(var(--hand-cw)*1.4 + 37px)}
+ #handWrap{--hand-cw:clamp(76px,min(9.3vw,13.1vh),109px);padding-top:28px;height:calc(var(--hand-cw)*1.4 + 37px)}
  #handLabel{left:18px;font-size:14px}
 }
 @media (max-height:540px){#handLabel{top:2px;font-size:11px}}
@@ -268,7 +268,7 @@ button:focus-visible,select:focus-visible{outline:3px solid #f6d17d;outline-offs
  .pilebox .cap{margin-top:7px}
  .meld-lane .row-label{padding-block:5px}
  .meld-lane .melds{padding-block:3px 6px}
- #handWrap{--hand-cw:clamp(67px,min(9.4vw,12.7vh),108px);margin-top:1px;padding-top:22px;height:calc(var(--hand-cw)*1.4 + 28px)}
+ #handWrap{--hand-cw:clamp(63px,min(8.9vw,11.9vh),101px);margin-top:1px;padding-top:22px;height:calc(var(--hand-cw)*1.4 + 28px)}
  #actions{gap:6px}
  #actions button{padding-inline:13px}
 }
@@ -283,15 +283,16 @@ body.d-hand #pileBox.dz-over{outline-style:solid;background:#e8c78238}
 /* Show every meld rank as a compact group, independent of its card count. */
 #table .melds{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:5px;align-content:start;min-height:0;overscroll-behavior:contain}
 #table .empty-melds{grid-column:1/-1;color:#b8cfc3;font-size:13px;padding:8px 3px}
-#table .mg.compact{display:flex;align-items:center;gap:6px;min-width:0;min-height:44px;padding:4px 5px;border:1px solid #789e8d66;border-radius:5px;background:#163a30;box-shadow:none;color:#fff}
+#table .mg.compact{display:flex;align-items:center;gap:4px;min-width:0;min-height:56px;padding:4px;border:1px solid #789e8d66;border-radius:5px;background:#163a30;box-shadow:none;color:#fff}
 #table .mg.compact.can-red{border-color:#efa2a9;background:#632f37}
 #table .mg.compact.can-blk{border-color:#e3c38a;background:#233033}
 #table .mg.compact.mine:hover,#table .mg.compact.dz-over{outline:2px solid #e6c681;outline-offset:-2px}
-.meld-face{display:grid;place-content:center;gap:1px;width:25px;height:34px;flex:none;background:#f7efd9;color:#222623;border-radius:3px;text-align:center;font:700 13px/1 Georgia,serif}
+.meld-face{display:grid;place-content:center;gap:1px;width:32px;height:45px;flex:none;background:#f7efd9;color:#222623;border-radius:3px;text-align:center;font:700 18px/1 Georgia,serif}
 .meld-face.red{color:#ac2736}
-.meld-face span{font-size:11px}
-.meld-meta{display:grid;gap:2px;font-size:13px;line-height:1.15;white-space:nowrap}
-.meld-meta small{font-size:10px;color:#e8ddbf}
+.meld-face span{font-size:15px}
+.meld-meta{display:grid;gap:2px;min-width:0;font-size:16px;line-height:1.12}
+.meld-meta b{white-space:nowrap}
+.meld-meta small{font-size:11px;color:#e8ddbf}
 @media(max-width:480px){
  #table .melds{grid-template-columns:repeat(auto-fill,minmax(68px,1fr))}
  #table .mg.compact{gap:4px;padding-inline:3px}
