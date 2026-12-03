@@ -209,6 +209,27 @@ button:focus-visible,select:focus-visible{outline:3px solid #f6d17d;outline-offs
  #startOv .modal{padding:16px}
 }
 @media (prefers-reduced-motion:reduce){#hand .card{transition:none}}
+
+.meld-lane{display:flex;flex-direction:column;gap:4px;min-width:0;min-height:0}
+.meld-lane .row-label{min-height:22px}
+@media (min-width:680px) and (min-aspect-ratio:11/10){
+ #centerCol{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:16px 0;align-items:stretch}
+ #mid{grid-area:1/1/2/3;gap:clamp(18px,4vw,62px);padding:5px 0 9px;min-height:0}
+ #ourLane{grid-area:2/1/3/2;padding:0 clamp(8px,1.6vw,24px) 0 0}
+ #oppLane{grid-area:2/2/3/3;padding:0 0 0 clamp(8px,1.6vw,24px);border-left:1px solid #bdd6c14d}
+ .meld-lane .row-label{gap:6px 9px;padding:8px 0;border-top:2px solid #88b29b;font-size:14px}
+ #ourLane .row-label{border-color:#dfc080}
+ .meld-lane .row-label b{font-size:clamp(13px,1.55vw,19px)}
+ .meld-lane .melds{flex:1;min-height:0;background:transparent;border:0;padding:6px 2px 12px}
+ #myMelds:has(>span),#oppMelds:has(>span){align-items:start}
+ #midRow{gap:clamp(8px,1.45vw,22px)}
+ .sideSeat{width:clamp(60px,9vw,126px);justify-content:center;padding-top:0}
+}
+@media (min-width:680px) and (min-aspect-ratio:11/10) and (max-height:540px){
+ #centerCol{gap:6px 0}
+ #mid{padding-block:0}
+ .meld-lane .row-label{padding:3px 0}
+}
 </style>
 </head>
 <body>
@@ -219,15 +240,19 @@ button:focus-visible,select:focus-visible{outline:3px solid #f6d17d;outline-offs
   <div id="midRow">
    <div class="sideSeat" id="leftSeat"></div>
    <div id="centerCol">
-    <div class="row-label"><b>상대 팀 멜드</b><span id="oppRed"></span></div>
-    <div class="melds" id="oppMelds"></div>
+    <section class="meld-lane" id="oppLane" aria-labelledby="oppMeldLbl">
+     <div class="row-label"><b id="oppMeldLbl">상대 팀 멜드</b><span id="oppRed"></span><span class="chip" id="oppInitInfo"></span></div>
+     <div class="melds" id="oppMelds"></div>
+    </section>
     <div id="mid">
      <div class="pilebox" id="stockBox"><div class="stack clickable" id="stock"></div><div class="cap" id="stockCap"></div></div>
      <div id="status"><div class="turn" id="turnTxt"></div><div class="sub" id="subTxt"></div></div>
      <div class="pilebox" id="pileBox"><div id="pile"><div class="stack clickable" id="pileStack"></div></div><div class="cap" id="pileCap"></div></div>
     </div>
-    <div class="row-label"><b id="myMeldLbl">우리 팀 멜드</b><span id="myRed"></span><span class="chip" id="initInfo"></span></div>
-    <div class="melds" id="myMelds"></div>
+    <section class="meld-lane" id="ourLane" aria-labelledby="myMeldLbl">
+     <div class="row-label"><b id="myMeldLbl">우리 팀 멜드</b><span id="myRed"></span><span class="chip" id="initInfo"></span></div>
+     <div class="melds" id="myMelds"></div>
+    </section>
    </div>
    <div class="sideSeat" id="rightSeat"></div>
   </div>
@@ -763,6 +788,7 @@ function render(){
  $('#subTxt').textContent=`${S.handNo+1}번째 판 · 우리 팀 최초 멜드 기준 ${minInitial(0)}점`;
  const need=minInitial(0);
  $('#initInfo').textContent=S.initialDone[0]?'최초 멜드 완료':(meldCount(0)?`최초 멜드 ${meldPts(0)} / ${need}점`:`최초 멜드 ${need}점 필요`);
+ $('#oppInitInfo').textContent=S.initialDone[1]?'':'첫 멜드 '+minInitial(1)+'점';
  let hint='';
  if(over)hint='';
  else if(!mine)hint=`${who(S.turn)}가 생각 중이에요...`;
