@@ -289,6 +289,9 @@ button:focus-visible,select:focus-visible{outline:3px solid #f6d17d;outline-offs
  #handWrap{--hand-cw:clamp(48px,12vh,72px)}
 }
 #lastPileTake:not(:empty){color:#ffe2a7;font-size:12px;line-height:1.35}
+body.d-hand #pileBox{outline:2px dashed #e8c782;outline-offset:10px;border-radius:8px}
+body.d-hand #pileBox .stack{outline:none}
+body.d-hand #pileBox.dz-over{outline-style:solid;background:#e8c78238}
 </style>
 </head>
 <body>
@@ -961,12 +964,17 @@ $('#bUndo').onclick=()=>{const r=restore();if(!r.ok)return fail2(r);log('이번 
 /* ---------- drag and drop (pointer events: mouse / touch / pencil) ---------- */
 function setSelClasses(){document.querySelectorAll('#hand .card').forEach(e=>e.classList.toggle('sel',S.sel.has(+e.dataset.id)))}
 let PD=null,lastDrag=0;
-function zoneOf(t){
+function zoneOf(t,x,y){
  if(!t||!t.closest)return null;
  if(S.drag==='hand'){
+  const pile=$('#pileBox');
+  if(t.closest('#pileBox'))return{k:'discard',el:pile};
   const g=t.closest('#myMelds .mg');if(g)return{k:'add',el:g,rank:g.dataset.rank};
   const m=t.closest('#myMelds');if(m)return{k:'new',el:m};
-  const p=t.closest('#pileBox');if(p)return{k:'discard',el:p};
+  const rect=pile.getBoundingClientRect(),margin=22;
+  if(x>=rect.left-margin&&x<=rect.right+margin&&y>=rect.top-margin&&y<=rect.bottom+margin){
+   return{k:'discard',el:pile};
+  }
  }else if(S.drag==='stock'||S.drag==='pile'){
   const h=t.closest('#handWrap');if(h)return{k:S.drag,el:h};
  }
@@ -1006,20 +1014,20 @@ document.addEventListener('pointermove',e=>{
  if(!PD.started){if(Math.hypot(e.clientX-PD.x0,e.clientY-PD.y0)<8)return;startDrag(e)}
  e.preventDefault();
  const g=$('#ghost');g.style.left=e.clientX+'px';g.style.top=e.clientY+'px';
- const z=zoneOf(document.elementFromPoint(e.clientX,e.clientY));clearOver(z&&z.el);if(z)z.el.classList.add('dz-over');
+ const z=zoneOf(document.elementFromPoint(e.clientX,e.clientY),e.clientX,e.clientY);clearOver(z&&z.el);if(z)z.el.classList.add('dz-over');
 },{passive:false});
 document.addEventListener('pointerup',async e=>{
  if(!PD||e.pointerId!==PD.pid)return;
  if(!PD.started){PD=null;return}
  lastDrag=Date.now();
- const d=PD.kind,z=zoneOf(document.elementFromPoint(e.clientX,e.clientY));
+ const d=PD.kind,draggedId=PD.id,z=zoneOf(document.elementFromPoint(e.clientX,e.clientY),e.clientX,e.clientY);
  endDrag();
  if(!z){render();return}
  if(d==='hand'){
   if(S.phase!=='play'){toast('먼저 스톡을 뽑거나 더미를 가져가세요');render();return}
   if(z.k==='add')await hMeld(z.rank);
   else if(z.k==='new')await hMeld();
-  else{if(S.sel.size!==1){toast('버릴 카드는 한 장만 끌어다 놓으세요');render();return}await hDiscard()}
+  else{await hDiscard(draggedId)}
  }else if(d==='stock')await hDraw();
  else if(d==='pile')await hTake();
 });
