@@ -292,6 +292,23 @@ button:focus-visible,select:focus-visible{outline:3px solid #f6d17d;outline-offs
 body.d-hand #pileBox{outline:2px dashed #e8c782;outline-offset:10px;border-radius:8px}
 body.d-hand #pileBox .stack{outline:none}
 body.d-hand #pileBox.dz-over{outline-style:solid;background:#e8c78238}
+
+/* Show every meld rank as a compact group, independent of its card count. */
+#table .melds{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:5px;align-content:start;min-height:0;overscroll-behavior:contain}
+#table .empty-melds{grid-column:1/-1;color:#b8cfc3;font-size:13px;padding:8px 3px}
+#table .mg.compact{display:flex;align-items:center;gap:6px;min-width:0;min-height:44px;padding:4px 5px;border:1px solid #789e8d66;border-radius:5px;background:#163a30;box-shadow:none;color:#fff}
+#table .mg.compact.can-red{border-color:#efa2a9;background:#632f37}
+#table .mg.compact.can-blk{border-color:#e3c38a;background:#233033}
+#table .mg.compact.mine:hover,#table .mg.compact.dz-over{outline:2px solid #e6c681;outline-offset:-2px}
+.meld-face{display:grid;place-content:center;gap:1px;width:25px;height:34px;flex:none;background:#f7efd9;color:#222623;border-radius:3px;text-align:center;font:700 13px/1 Georgia,serif}
+.meld-face.red{color:#ac2736}
+.meld-face span{font-size:11px}
+.meld-meta{display:grid;gap:2px;font-size:13px;line-height:1.15;white-space:nowrap}
+.meld-meta small{font-size:10px;color:#e8ddbf}
+@media(max-width:480px){
+ #table .melds{grid-template-columns:repeat(auto-fill,minmax(68px,1fr))}
+ #table .mg.compact{gap:4px;padding-inline:3px}
+}
 </style>
 </head>
 <body>
@@ -492,7 +509,7 @@ function playFlight(){
  const target=$(move.to);
  if(!target||typeof target.animate!=='function')return;
  const end=target.getBoundingClientRect(),start=move.start;
- const isCard=target.matches('.card');
+ const isCard=target.matches('.card,.meld-face');
  const ghost=document.createElement('div');
  ghost.innerHTML=move.card?cardHTML(move.card):'<div class="back"></div>';
  const el=ghost.firstElementChild;
@@ -557,7 +574,7 @@ function doMeld(p,fn){
  const g=guardAfter(p);
  if(!g.ok){S.hands[p]=before.h;S.melds[t]=before.m;return g}
  const moved=before.h.find(c=>!S.hands[p].includes(c));
- if(moved)queueFlight(p===0?`#hand [data-id="${moved.id}"]`:seatSelector(p),`.mg[data-t="${t}"] [data-id="${moved.id}"]`,moved);
+ if(moved)queueFlight(p===0?`#hand [data-id="${moved.id}"]`:seatSelector(p),`.mg[data-t="${t}"][data-rank="${r.rank}"] .meld-face`,moved);
  if(g.out)endHand(p,!S.initialDone[t]);
  return r;
 }
@@ -606,7 +623,7 @@ function takePile(p,ids){
  removeFromHand(p,r.sel);
  const tc=r.t,rest=S.pile.slice(0,-1);
  S.lastPileTake={p,card:tc,n};
- queueFlight(`#pileStack [data-id="${tc.id}"]`,`.mg[data-t="${t}"] [data-id="${tc.id}"]`,tc);
+ queueFlight(`#pileStack [data-id="${tc.id}"]`,`.mg[data-t="${t}"][data-rank="${tc.r}"] .meld-face`,tc);
  if(r.add)S.melds[t][tc.r].push(tc,...r.sel);else S.melds[t][tc.r]=[tc,...r.sel];
  rest.forEach(c=>{if(!isWild(c)&&c.r!=='3')S.known[p][c.r]=(S.known[p][c.r]||0)+1});
  S.hands[p].push(...rest);S.pile=[];S.frozen=false;layRed3(p,false);S.phase='play';
@@ -803,13 +820,20 @@ function cardHTML(c,cls='',attrs=''){
 }
 function meldsHTML(t){
  const ranks=Object.keys(S.melds[t]).sort((a,b)=>RORD[a]-RORD[b]);
- if(!ranks.length)return `<span style="opacity:.5;font-size:13px;padding:8px">아직 멜드가 없어요</span>`;
- return ranks.map(r=>{
-  const m=S.melds[t][r],can=m.length>=7,red=!m.some(isWild);
-  const cls=(can?(red?' can-red':' can-blk'):'')+(t===0?' mine':'');
-  const total=`${r} · ${m.length}장`;
-  const tag=can?`${total} · ${red?'레드':'블랙'} 카나스타`:total;
-  return `<div class="mg${cls}" data-rank="${r}" data-t="${t}"><span class="tag">${tag}</span><div class="fan">${m.map(c=>cardHTML(c,'mini')).join('')}</div></div>`;
+ if(!ranks.length)return '<span class="empty-melds">아직 멜드가 없어요</span>';
+ return ranks.map(rank=>{
+  const cards=S.melds[t][rank];
+  const wilds=cards.filter(isWild).length;
+  const canasta=cards.length>=7;
+  const type=canasta?(wilds?'혼합':'자연'):'';
+  const badge=canasta?(wilds?' can-blk':' can-red'):'';
+  const face=cards.find(c=>!isWild(c));
+  const red=face.s==='H'||face.s==='D';
+  const description=rank+' '+cards.length+'장'+(canasta?' · '+type+' 카나스타':'')+(wilds?' · 와일드 '+wilds+'장':'');
+  return `<div class="mg compact${badge}${t===0?' mine':''}" data-rank="${rank}" data-t="${t}" role="group" aria-label="${description}" title="${description}">
+   <span class="meld-face${red?' red':''}" aria-hidden="true"><b>${rank}</b><span>${SYM[face.s]}</span></span>
+   <span class="meld-meta" aria-hidden="true"><b>${cards.length}장</b>${canasta?'<small>'+type+'</small>':wilds?'<small>와일드 '+wilds+'</small>':''}</span>
+  </div>`;
  }).join('');
 }
 const backs=(n,cls='')=>Array.from({length:n},()=>`<div class="back ${cls}"></div>`).join('');
