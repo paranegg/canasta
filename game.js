@@ -1,0 +1,696 @@
+window.addEventListener('error',e=>{let b=document.getElementById('errBar');if(!b){b=document.createElement('div');b.id='errBar';b.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99;background:#b71c1c;color:#fff;padding:8px 14px;font:13px monospace;white-space:pre-wrap';document.body.appendChild(b)}b.textContent='오류: '+e.message+' (줄 '+e.lineno+')'});
+(()=>{
+'use strict';
+const $=s=>document.querySelector(s);
+const FAST={on:false};
+const TEMPOS={slow:{think:950,move:620,settle:420},normal:{think:720,move:460,settle:300},quick:{think:350,move:260,settle:160}};
+let tempo=TEMPOS.normal;
+const wait=ms=>FAST.on?Promise.resolve():new Promise(r=>setTimeout(r,ms));
+const RANKS=['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+const SUITS=['S','H','D','C'];
+const SYM={S:'♠',H:'♥',D:'♦',C:'♣'};
+const RORD={'3':0,'4':1,'5':2,'6':3,'7':4,'8':5,'9':6,'10':7,'J':8,'Q':9,'K':10,'A':11,'2':12,'JK':13};
+const LV=['쉬움','보통','어려움','전문가'];
+let uid=0;
+const isWild=c=>c.r==='2'||c.r==='JK';
+const isRed3=c=>c.r==='3'&&(c.s==='H'||c.s==='D');
+const pts=c=>c.r==='JK'?50:(c.r==='2'||c.r==='A')?20:c.r==='3'?(isRed3(c)?100:5):['K','Q','J','10','9','8'].includes(c.r)?10:5;
+const sum=a=>a.reduce((t,c)=>t+pts(c),0);
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+function makeDeck(){const d=[];for(let k=0;k<2;k++){for(const s of SUITS)for(const r of RANKS)d.push({id:uid++,r,s});d.push({id:uid++,r:'JK',s:'R'});d.push({id:uid++,r:'JK',s:'B'});}return shuffle(d)}
+const sortHand=h=>[...h].sort((a,b)=>RORD[a.r]-RORD[b.r]||a.s.localeCompare(b.s)||a.id-b.id);
+const cname=c=>c.r==='JK'?'조커':c.r+SYM[c.s];
+const T=p=>p%2;
+
+/* ---------- sound ---------- */
+let AC=null,MUTE=false;
+function ac(){if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(AC&&AC.state==='suspended')AC.resume();return AC}
+// Kenney Casino Audio (CC0): cardSlide1/2, cardPlace1/2, cardShuffle.
+let audioClips=null;
+function playCardSound(name,volume,delay=0){
+ if(MUTE||FAST.on)return;
+ const audio=ac();if(!audio)return;
+ if(!audioClips){
+  audioClips=Object.fromEntries(Object.entries(CARD_AUDIO).map(([key,clips])=>[
+   key,clips.map(clip=>audio.decodeAudioData(Uint8Array.from(atob(clip),char=>char.charCodeAt(0)).buffer).catch(()=>null))
+  ]));
+ }
+ const variants=audioClips[name];
+ const start=audio.currentTime+delay;
+ variants[Math.floor(Math.random()*variants.length)].then(buffer=>{
+  if(!buffer||MUTE||FAST.on)return;
+  const source=audio.createBufferSource(),gain=audio.createGain();
+  const when=Math.max(start,audio.currentTime);
+  const duration=Math.min(buffer.duration,name==='shuffle'?.85:buffer.duration);
+  source.buffer=buffer;
+  gain.gain.setValueAtTime(volume,when);
+  gain.gain.setValueAtTime(volume,when+Math.max(0,duration-.07));
+  gain.gain.linearRampToValueAtTime(0,when+duration);
+  source.connect(gain);gain.connect(audio.destination);
+  source.start(when,0,duration);
+ }).catch(()=>{});
+}
+const land=volume=>playCardSound('place',volume,tempo.move/1000*.84);
+const SFX={
+ deal(){playCardSound('shuffle',.38)},
+ draw(){playCardSound('slide',.46)},
+ meld(){playCardSound('slide',.29);land(.45)},
+ canasta(){playCardSound('slide',.35);land(.56)},
+ discard(){land(.57)},
+ take(){playCardSound('slide',.52);land(.31)},
+ red3(){playCardSound('place',.20,.18)}
+};
+const sfx=n=>{try{SFX[n]&&SFX[n]()}catch(e){}};
+
+/* ---------- state ---------- */
+let S={N:4,score:[0,0],target:5000,handNo:0,log:[],sel:new Set(),phase:'none',turn:0,level:[],drag:null};
+const SEEN=new Set();
+function log(m,k='sys'){S.log.push({m,k});if(S.log.length>120)S.log.shift();}
+const who=p=>p===0?'나':S.N===2?'AI':p===2?'파트너':p===1?'상대 A':'상대 B';
+const kind=p=>p===0?'me':(S.N===4&&p===2)?'pt':'ai';
+function newGame(cfg){
+ const N=cfg.N||4;
+ S={N,score:[0,0],target:cfg.target||5000,handNo:0,log:[],sel:new Set(),phase:'none',turn:0,drag:null,sim:!!cfg.sim,
+  level:N===4?[cfg.lvSelf??1,cfg.lvOpp??1,cfg.lvPartner??1,cfg.lvOpp??1]:[cfg.lvSelf??1,cfg.lvOpp??1]};
+ SEEN.clear();newHand();
+}
+function newHand(){
+ flight=null;
+ const N=S.N;
+ S.stock=makeDeck();S.pile=[];S.frozen=false;S.hands=Array.from({length:N},()=>[]);S.melds=[{},{}];S.red3=[[],[]];
+ S.initialDone=[false,false];S.startScore=[...S.score];S.snap=null;S.result=null;S.sel=new Set();S.outPerm=null;
+ S.known=Array.from({length:N},()=>({}));S.discards=[];S.lastPileTake=null;
+ const per=N===4?11:15;
+ for(let i=0;i<per;i++)for(let p=0;p<N;p++)S.hands[p].push(S.stock.pop());
+ for(let p=0;p<N;p++)layRed3(p,true);
+ for(;;){const c=S.stock.pop();S.pile.push(c);if(isWild(c)||isRed3(c))S.frozen=true;if(!isWild(c)&&c.r!=='3')break;}
+ S.turn=S.handNo%N;S.phase='draw';
+ log(`── ${S.handNo+1}번째 판 시작 (${who(S.turn)} 먼저) ──`);
+ if(S.frozen)log('시작 더미가 얼어붙어 있어요.');
+}
+function layRed3(p,replace){let i;while((i=S.hands[p].findIndex(isRed3))>=0){S.red3[T(p)].push(S.hands[p].splice(i,1)[0]);if(replace&&S.stock.length)S.hands[p].push(S.stock.pop());}}
+const meldCount=t=>Object.keys(S.melds[t]).length;
+const meldPts=t=>Object.values(S.melds[t]).reduce((s,a)=>s+sum(a),0);
+const canastaCount=t=>Object.values(S.melds[t]).filter(a=>a.length>=7).length;
+const hasCanasta=t=>canastaCount(t)>0;
+const minInitial=t=>{const s=S.startScore[t];return s<0?15:s<1500?50:s<3000?90:120};
+const frozenFor=t=>S.frozen||!S.initialDone[t];
+const top=()=>S.pile[S.pile.length-1];
+const fail=(r,ask)=>({ok:false,reason:r,ask:!!ask});
+const cloneMelds=m=>Object.fromEntries(Object.entries(m).map(([k,v])=>[k,[...v]]));
+let flight=null;
+function seatSelector(p){
+ return p===0?'#hand':S.N===2||p===2?'#topSeat .seat':p===1?'#leftSeat .seat':'#rightSeat .seat';
+}
+function queueFlight(from,to,card=null){
+ if(FAST.on||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
+ const source=$(from);
+ if(source)flight={start:source.getBoundingClientRect(),to,card};
+}
+function playFlight(){
+ const move=flight;flight=null;
+ if(!move)return;
+ const target=$(move.to);
+ if(!target||typeof target.animate!=='function')return;
+ const end=target.getBoundingClientRect(),start=move.start;
+ const isCard=target.matches('.card,.meld-face');
+ const ghost=document.createElement('div');
+ ghost.innerHTML=move.card?cardHTML(move.card):'<div class="back"></div>';
+ const el=ghost.firstElementChild;
+ el.classList.remove('enter');
+ el.classList.add('flight-card');
+ el.setAttribute('aria-hidden','true');
+ const stockCard=$('#stock .back');
+ const width=isCard?end.width:(stockCard?.offsetWidth||55);
+ const height=isCard?end.height:width*1.4;
+ Object.assign(el.style,{width:width+'px',height:height+'px',left:end.left+end.width/2-width/2+'px',top:end.top+end.height/2-height/2+'px'});
+ const dx=start.left+start.width/2-end.left-end.width/2;
+ const dy=start.top+start.height/2-end.top-end.height/2;
+ document.body.append(el);
+ if(isCard)target.classList.add('flight-arrival');
+ const animation=el.animate([
+  {transform:`translate3d(${dx}px,${dy}px,0)`},
+  {transform:'translate3d(0,0,0)'}
+ ],{duration:tempo.move,easing:'cubic-bezier(.32,.12,.24,1)'});
+ const finish=()=>{el.remove();target.classList.remove('flight-arrival')};
+ animation.onfinish=finish;animation.oncancel=finish;
+}
+function snap(p){const t=T(p);return{phase:S.phase,hand:[...S.hands[p]],melds:cloneMelds(S.melds[t]),red3:[...S.red3[t]],pile:[...S.pile],frozen:S.frozen,lastPileTake:S.lastPileTake,p,t}}
+function restore(){const s=S.snap;if(!s)return fail('되돌릴 게 없어요');flight=null;S.hands[s.p]=[...s.hand];S.melds[s.t]=cloneMelds(s.melds);S.red3[s.t]=[...s.red3];S.pile=[...s.pile];S.frozen=s.frozen;S.lastPileTake=s.lastPileTake;S.phase=s.phase;return{ok:true}}
+function pick(p,ids){const out=[];for(const id of ids){const c=S.hands[p].find(x=>x.id===id);if(!c)return null;out.push(c)}return out}
+function removeFromHand(p,cards){const ids=new Set(cards.map(c=>c.id));S.hands[p]=S.hands[p].filter(c=>!ids.has(c.id))}
+function validateNew(cards){
+ if(cards.length<3)return fail('멜드는 3장 이상이어야 해요');
+ if(cards.some(c=>c.r==='3'))return fail('3은 멜드할 수 없어요');
+ const nat=cards.filter(c=>!isWild(c)),wil=cards.filter(isWild);
+ if(nat.length<2)return fail('내추럴(와일드가 아닌 카드)이 최소 2장 필요해요');
+ if(new Set(nat.map(c=>c.r)).size>1)return fail('같은 숫자만 멜드할 수 있어요');
+ if(wil.length>3)return fail('와일드는 최대 3장까지예요');
+ if(wil.length>nat.length)return fail('와일드가 내추럴보다 많을 수 없어요');
+ return{ok:true,rank:nat[0].r};
+}
+function validateAdd(meld,cards){
+ const rank=meld.find(c=>!isWild(c)).r;
+ if(cards.some(c=>!isWild(c)&&c.r!==rank))return fail('그 멜드와 숫자가 달라요');
+ const nw=cards.filter(isWild).length;
+ if(nw&&meld.length>=7)return fail('카나스타에는 와일드를 추가할 수 없어요');
+ const wTot=meld.filter(isWild).length+nw,nTot=meld.length+cards.length-wTot;
+ if(wTot>3)return fail('한 멜드에 와일드는 최대 3장이에요');
+ if(wTot>nTot)return fail('와일드가 내추럴보다 많을 수 없어요');
+ return{ok:true,rank};
+}
+function guardAfter(p){
+ const h=S.hands[p],t=T(p);
+ if(h.length===0){
+  if(!hasCanasta(t))return fail('카나스타가 있어야 손패를 모두 털 수 있어요');
+  if(!S.initialDone[t]&&meldPts(t)<minInitial(t))return fail(`최초 멜드는 ${minInitial(t)}점 이상이어야 해요 (현재 ${meldPts(t)}점)`);
+  if(S.N===4&&S.outPerm!==true)return fail('파트너의 허락이 필요해요',S.outPerm===null);
+  return{ok:true,out:true};
+ }
+ if(!hasCanasta(t)&&h.length<2)return fail('카나스타가 없으면 손에 최소 1장은 남겨서 버려야 해요');
+ if(S.N===4&&hasCanasta(t)&&h.length<=1&&S.outPerm!==true)return fail(S.outPerm===false?'파트너가 나가기를 거절했어요':'파트너의 허락이 필요해요',S.outPerm===null);
+ return{ok:true};
+}
+function doMeld(p,fn){
+ if(S.phase!=='play'||S.turn!==p)return fail('지금은 멜드할 수 없어요');
+ const t=T(p),before={h:[...S.hands[p]],m:cloneMelds(S.melds[t])};
+ const r=fn(t);if(!r.ok)return r;
+ const g=guardAfter(p);
+ if(!g.ok){S.hands[p]=before.h;S.melds[t]=before.m;return g}
+ const moved=before.h.find(c=>!S.hands[p].includes(c));
+ if(moved)queueFlight(p===0?`#hand [data-id="${moved.id}"]`:seatSelector(p),`.mg[data-t="${t}"][data-rank="${r.rank}"] .meld-face`,moved);
+ if(g.out)endHand(p,!S.initialDone[t]);
+ return r;
+}
+function meldNew(p,ids){return doMeld(p,t=>{
+ const cards=pick(p,ids);if(!cards)return fail('선택이 잘못됐어요');
+ const v=validateNew(cards);if(!v.ok)return v;
+ if(S.melds[t][v.rank])return fail('이미 그 숫자 멜드가 있어요. 멜드에 추가하세요');
+ removeFromHand(p,cards);S.melds[t][v.rank]=cards;return{ok:true,rank:v.rank,n:cards.length};
+})}
+function addTo(p,rank,ids){return doMeld(p,t=>{
+ const cards=pick(p,ids);if(!cards||!cards.length)return fail('추가할 카드를 먼저 선택하세요');
+ const m=S.melds[t][rank];if(!m)return fail('그 멜드가 없어요');
+ const v=validateAdd(m,cards);if(!v.ok)return v;
+ removeFromHand(p,cards);m.push(...cards);return{ok:true,rank,n:cards.length};
+})}
+function checkTake(p,ids){
+ const t=top(),tm=T(p);if(!t)return fail('버림 더미가 비었어요');
+ if(t.r==='3')return fail('검은 3은 가져갈 수 없어요');
+ if(isWild(t))return fail('맨 위가 와일드면 가져갈 수 없어요');
+ const sel=pick(p,ids);if(!sel||new Set(ids).size!==ids.length)return fail('선택이 잘못됐어요');
+ const nat=sel.filter(c=>!isWild(c));
+ if(nat.some(c=>c.r!==t.r))return fail(`맨 위 카드(${cname(t)})와 같은 숫자와 와일드만 고를 수 있어요`);
+ const ex=S.melds[tm][t.r],fr=frozenFor(tm);
+ if(ex){
+  if(fr)return fail('얼어붙은 더미는 기존 멜드에 붙일 수 없어요');
+  const v=validateAdd(ex,[t,...sel]);return v.ok?{ok:true,t,sel,add:true}:v;
+ }
+ if(fr&&nat.length<2)return fail(S.frozen?'얼어붙은 더미예요! 손의 내추럴 2장이 필요해요':'최초 멜드 전에는 더미가 얼어붙어 있어요. 내추럴 2장이 필요해요');
+ const v=validateNew([t,...sel]);return v.ok?{ok:true,t,sel,add:false}:v;
+}
+function drawStock(p){
+ if(S.phase!=='draw'||S.turn!==p)return fail('지금은 뽑을 수 없어요');
+ if(!S.stock.length){endHand(null);return{ok:true,ended:true}}
+ S.outPerm=null;
+ let c=S.stock.pop(),reds=0;
+ while(isRed3(c)){S.red3[T(p)].push(c);reds++;if(!S.stock.length){endHand(null);return{ok:true,ended:true,reds}}c=S.stock.pop()}
+ queueFlight('#stock',p===0?`#hand [data-id="${c.id}"]`:seatSelector(p),p===0?c:null);
+ S.hands[p].push(c);S.phase='play';S.snap=snap(p);S.lastDrawn=c.id;
+ return{ok:true,card:c,reds};
+}
+function takePile(p,ids){
+ if(S.phase!=='draw'||S.turn!==p)return fail('지금은 가져올 수 없어요');
+ const r=checkTake(p,ids);if(!r.ok)return r;
+ S.outPerm=null;S.snap=snap(p);
+ const n=S.pile.length,t=T(p);
+ removeFromHand(p,r.sel);
+ const tc=r.t,rest=S.pile.slice(0,-1);
+ S.lastPileTake={p,card:tc,n};
+ queueFlight(`#pileStack [data-id="${tc.id}"]`,`.mg[data-t="${t}"][data-rank="${tc.r}"] .meld-face`,tc);
+ if(r.add)S.melds[t][tc.r].push(tc,...r.sel);else S.melds[t][tc.r]=[tc,...r.sel];
+ rest.forEach(c=>{if(!isWild(c)&&c.r!=='3')S.known[p][c.r]=(S.known[p][c.r]||0)+1});
+ S.hands[p].push(...rest);S.pile=[];S.frozen=false;layRed3(p,false);S.phase='play';
+ return{ok:true,n,rank:tc.r,card:tc};
+}
+function discard(p,id){
+ if(S.phase!=='play'||S.turn!==p)return fail('지금은 버릴 수 없어요');
+ const t=T(p),i=S.hands[p].findIndex(c=>c.id===id);if(i<0)return fail('버릴 카드를 한 장 선택하세요');
+ if(!S.initialDone[t]&&meldCount(t)>0&&meldPts(t)<minInitial(t))return fail(`최초 멜드는 ${minInitial(t)}점 이상이어야 해요 (현재 ${meldPts(t)}점). 더 멜드하거나 '되돌리기'를 누르세요`);
+ if(S.hands[p].length===1&&!hasCanasta(t))return fail('카나스타가 없으면 마지막 카드를 버리고 나갈 수 없어요');
+ if(S.hands[p].length===1&&S.N===4&&S.outPerm!==true)return fail('파트너의 허락이 필요해요',S.outPerm===null);
+ const wasInit=S.initialDone[t];
+ const c=S.hands[p][i];
+ queueFlight(p===0?`#hand [data-id="${id}"]`:seatSelector(p),`#pileStack [data-id="${id}"]`,c);
+ S.hands[p].splice(i,1);S.pile.push(c);S.lastDiscard=c.id;
+ if(S.known[p][c.r]>0)S.known[p][c.r]--;
+ S.discards.push({p,r:c.r});if(S.discards.length>20)S.discards.shift();
+ if(isWild(c))S.frozen=true;
+ if(meldCount(t)>0)S.initialDone[t]=true;
+ if(S.hands[p].length===0){endHand(p,!wasInit);return{ok:true,out:true,card:c}}
+ S.turn=(p+1)%S.N;S.phase='draw';S.snap=null;S.outPerm=null;
+ return{ok:true,card:c};
+}
+function endHand(outP,concealed){
+ const res=[0,1].map(t=>{
+  const mp=meldPts(t);let cb=0;
+  for(const a of Object.values(S.melds[t]))if(a.length>=7)cb+=a.some(isWild)?300:500;
+  const n=S.red3[t].length,base=n===4?800:n*100;
+  const r3=meldCount(t)>0?base:-base;
+  const ob=outP!==null&&T(outP)===t?(concealed?200:100):0;
+  let hp=0;for(let p=0;p<S.N;p++)if(T(p)===t)hp+=sum(S.hands[p]);
+  return{mp,cb,r3,n,ob,hp,total:mp+cb+r3+ob-hp};
+ });
+ res.forEach((r,t)=>S.score[t]+=r.total);
+ S.result={res,out:outP,concealed};S.phase='over';S.snap=null;
+ log(outP===null?'스톡이 바닥나 판이 끝났어요.':`${who(outP)}가 나갔어요!`,outP===null?'sys':kind(outP));
+}
+
+/* ---------- permission to go out ---------- */
+function aiPermit(q){ // partner q decides whether asker may go out
+ const lv=S.level[q],t=T(q),h=S.hands[q];
+ if(lv===0)return Math.random()<.7;
+ const g={};h.filter(c=>!isWild(c)&&c.r!=='3').forEach(c=>(g[c.r]=g[c.r]||[]).push(c));
+ const meldable=Object.entries(g).filter(([r,a])=>a.length>=3||S.melds[t][r]).reduce((s,[r,a])=>s+sum(a),0);
+ const hp=sum(h);
+ if(lv===1)return !(meldable>=60&&h.length>5)||Math.random()<.3;
+ // hard/expert: say no if I can lay off a lot (loss avoided) and my hand is heavy; say yes if hand is light
+ if(hp<=40)return true;
+ if(meldable>=50&&h.length>6)return false;
+ return hp<=70;
+}
+function askPartner(p){
+ return new Promise(res=>{
+  const q=(p+2)%4;
+  if(S.outPerm===false)return res(false);
+  const done=ok=>{S.outPerm=ok;log(ok?`${who(q)}가 나가기를 허락했어요.`:`${who(q)}가 나가기를 거절했어요.`,kind(q));sfx(ok?'yes':'no');render();res(ok)};
+  log(`${who(p)}: "나가도 될까요?"`,kind(p));sfx('ask');
+  if(q===0&&!S.sim){
+   $('#askTxt').textContent=`${who(p)}가 카나스타를 완성하고 나가려고 해요. 허락할까요? (내 손패 ${S.hands[0].length}장, 남은 카드 ${sum(S.hands[0])}점)`;
+   $('#askOv').classList.add('show');
+   $('#askYes').onclick=()=>{$('#askOv').classList.remove('show');done(true)};
+   $('#askNo').onclick=()=>{$('#askOv').classList.remove('show');done(false)};
+  }else{wait(450).then(()=>done(aiPermit(q)))}
+ });
+}
+async function tryAct(p,fn){let r=fn();if(!r.ok&&r.ask&&S.N===4){const ok=await askPartner(p);if(!ok)return fail('파트너가 나가기를 거절했어요');r=fn()}return r}
+
+/* ---------- AI ---------- */
+const oppTeamHandMin=p=>{let m=99;for(let q=0;q<S.N;q++)if(T(q)!==T(p))m=Math.min(m,S.hands[q].length);return m};
+function aiFindTake(p,lv){
+ const t=top(),tm=T(p);if(!t||t.r==='3'||isWild(t))return null;
+ if(lv===0&&Math.random()<.45)return null;
+ if(lv===1&&Math.random()<.3)return null;
+ const h=S.hands[p],nat=h.filter(c=>c.r===t.r),wil=h.filter(isWild);
+ const opts=[[]];if(nat.length>=2)opts.push(nat);if((lv>=2||(lv===1&&S.pile.length>=5))&&nat.length>=1&&wil.length)opts.push([nat[0],wil[0]]);
+ for(const o of opts){
+  const ids=o.map(c=>c.id),r=checkTake(p,ids);if(!r.ok)continue;
+  if(lv>=2&&!r.add&&o.length===2&&o.some(isWild)&&S.pile.length<4)continue; // don't burn a wild for a tiny pile
+  if(!S.initialDone[tm]){
+   const g={};h.filter(c=>!isWild(c)&&c.r!=='3'&&c.r!==t.r).forEach(c=>(g[c.r]=g[c.r]||[]).push(c));
+   const others=Object.values(g).filter(a=>a.length>=3).reduce((s,a)=>s+sum(a),0);
+   if(pts(t)+sum(o)+others<minInitial(tm))continue;
+  }
+  return ids;
+ }
+ return null;
+}
+function aiPlanMelds(p,lv){
+ const t=T(p),groups={};
+ S.hands[p].filter(c=>!isWild(c)&&c.r!=='3').forEach(c=>(groups[c.r]=groups[c.r]||[]).push(c));
+ const cands=[];
+ for(const r in groups){
+  if(S.melds[t][r])cands.push({r,add:true,cards:[...groups[r]]});
+  else if(groups[r].length>=3)cands.push({r,add:false,cards:[...groups[r]]});
+ }
+ let spare=S.hands[p].filter(isWild);
+ const need=!S.initialDone[t],endgame=lv>=3&&oppTeamHandMin(p)<=3;
+ if(need){
+  let total=meldPts(t)+cands.reduce((s,c)=>s+sum(c.cards),0);const min=minInitial(t);
+  if(total<min){
+   if(lv===0)return[];
+   for(const r in groups){if(total>=min)break;
+    if(!S.melds[t][r]&&groups[r].length===2&&spare.length){const w=spare.shift();cands.push({r,add:false,cards:[...groups[r],w]});total+=sum(groups[r])+pts(w)}}
+   for(const c of cands){while(total<min&&spare.length&&!c.add&&c.cards.filter(isWild).length<Math.min(3,c.cards.filter(x=>!isWild(x)).length)){const w=spare.shift();c.cards.push(w);total+=pts(w)}}
+   if(total<min)return[];
+  }
+ }else if(lv>=2&&(S.hands[p].length>6||endgame)){
+  for(const r in groups){if(!S.melds[t][r]&&groups[r].length===2&&spare.length>=(endgame?1:2)){const w=spare.shift();cands.push({r,add:false,cards:[...groups[r],w]})}}
+ }
+ return cands;
+}
+function aiDiscardCost(p,c,lv){
+ const t=T(p),o=1-t,h=S.hands[p];
+ if(h.length===1)return 0;
+ if(lv===0)return Math.random()*100+(isWild(c)?150:0)-(c.r==='3'?40:0);
+ let k=0;
+ if(c.r==='3'){
+  if(lv<3)return -60;
+  const urgent=S.pile.length>=5||hasCanasta(o)&&oppTeamHandMin(p)<=3;
+  return urgent?-90:8;
+ }
+ if(isWild(c)){k+=120;}
+ if(S.melds[t][c.r])k+=40;
+ k+=(h.filter(x=>x.r===c.r).length-1)*14;
+ if(S.melds[o][c.r]&&lv>=2&&!frozenFor(o)){
+  const count=S.melds[o][c.r].length;
+  k+=60+(lv>=3?(count===6?75:0)+Math.min(S.pile.length*4,40):0);
+ }
+ if(lv>=2){
+  const nx=(p+1)%S.N,kn=(S.known[nx]||{})[c.r]||0;
+  k+=kn>=2?40:kn===1?15:0;
+  if(S.discards.slice(-8).some(d=>d.p===nx&&d.r===c.r))k-=10;
+  if(S.N===4){const pt=(p+2)%4;if((S.known[pt]||{})[c.r]>=2)k+=12}
+  if(S.frozen&&!S.melds[o][c.r])k-=8; // frozen pile is safer to feed
+ }
+ k-=pts(c)*0.3;
+ if(lv>=3&&oppTeamHandMin(p)<=3)k-=pts(c)*0.5;
+ return k;
+}
+async function aiTurn(p){
+ const lv=S.level[p],t=T(p);
+ const pause=tempo.move+tempo.settle;
+ let took=false;
+ await wait(tempo.think);
+ const tk=aiFindTake(p,lv);
+ if(tk){const r=takePile(p,tk);if(r.ok){took=true;log(`${who(p)} · 맨 위 ${cname(r.card)}로 ${r.rank} 멜드, 더미 ${r.n}장 가져감`,kind(p));sfx('take')}}
+ if(!took){const r=drawStock(p);if(S.phase==='over')return;log(`${who(p)}가 스톡에서 뽑았어요`,kind(p));sfx('draw');if(r.reds){log(`${who(p)}가 빨간 3을 ${r.reds}장 공개했어요`,kind(p));sfx('red3')}}
+ render();await wait(pause);
+ if(S.phase!=='play')return;
+ const cands=aiPlanMelds(p,lv);
+ for(const c of cands){
+  if(S.phase!=='play')return;
+  const ids=c.cards.map(x=>x.id),cc=canastaCount(t);
+  const r=await tryAct(p,()=>c.add?addTo(p,c.r,ids):meldNew(p,ids));
+  if(S.phase==='over')return;
+  if(r.ok){log(`${who(p)}가 ${c.r} ${c.add?'멜드에 추가':'멜드'} (${c.cards.length}장)`,kind(p));sfx(canastaCount(t)>cc?'canasta':'meld');render();await wait(pause)}
+ }
+ if(lv>=2||(lv===1&&Math.random()<.5))for(const r of Object.keys(S.melds[t])){
+  if(S.phase!=='play')return;
+  const m=S.melds[t][r];
+  if(m.length>=5&&m.length<7){
+   const w=S.hands[p].filter(isWild).slice(0,7-m.length);
+   if(w.length&&m.length+w.length>=7){const rr=await tryAct(p,()=>addTo(p,r,w.map(x=>x.id)));if(S.phase==='over')return;if(rr.ok){log(`${who(p)}가 ${r} 카나스타를 완성했어요!`,kind(p));sfx('canasta');render();await wait(pause)}}
+  }
+ }
+ if(S.phase!=='play')return;
+ if(!S.initialDone[t]&&meldCount(t)>0&&meldPts(t)<minInitial(t)){
+  restore();log(`${who(p)}가 되돌렸어요`,kind(p));
+  if(S.phase==='draw'){drawStock(p);if(S.phase==='over')return}
+ }
+ if(S.phase!=='play')return;
+ const sorted=[...S.hands[p]].sort((a,b)=>aiDiscardCost(p,a,lv)-aiDiscardCost(p,b,lv));
+ let r=null;
+ for(const c of sorted){r=await tryAct(p,()=>discard(p,c.id));if(r.ok)break}
+ if(!r||!r.ok){
+  restore();
+  if(S.phase==='draw'){
+   const d=drawStock(p);
+   if(d.ok&&S.phase==='play')r=discard(p,S.hands[p][0].id);
+  }
+  if(!r||!r.ok)return;
+ }
+ log(`${who(p)}가 ${cname(r.card)}을(를) 버렸어요`,kind(p));sfx('discard');
+}
+
+/* ---------- rendering ---------- */
+function cardHTML(c,cls='',attrs=''){
+ const sc=c.r==='JK'?'':' '+(c.s==='H'||c.s==='D'?'red':'blk');
+ const e=!SEEN.has(c.id)?' enter':'';
+ const w=cls.includes('mini')&&isWild(c)?' wildc':'';
+ if(c.r==='JK')return `<div class="card joker ${cls}${w}${e}" data-id="${c.id}" ${attrs}><div class="corner"><b>★</b></div><div class="ctr"><span>★</span><small>JOKER</small></div></div>`;
+ const face=['J','Q','K'].includes(c.r);
+ return `<div class="card${sc} ${cls}${w}${e}" data-id="${c.id}" ${attrs}><div class="corner"><b>${c.r}</b><i>${SYM[c.s]}</i></div><div class="ctr${face?' face':''}">${face?c.r:SYM[c.s]}</div><div class="corner br"><b>${c.r}</b><i>${SYM[c.s]}</i></div></div>`;
+}
+function meldsHTML(t){
+ const ranks=Object.keys(S.melds[t]).sort((a,b)=>RORD[a]-RORD[b]);
+ if(!ranks.length)return '<span class="empty-melds">아직 멜드가 없어요</span>';
+ return ranks.map(rank=>{
+  const cards=S.melds[t][rank];
+  const wilds=cards.filter(isWild).length;
+  const canasta=cards.length>=7;
+  const type=canasta?(wilds?'혼합':'자연'):'';
+  const badge=canasta?(wilds?' can-blk':' can-red'):'';
+  const face=cards.find(c=>!isWild(c));
+  const red=face.s==='H'||face.s==='D';
+  const description=rank+' '+cards.length+'장'+(canasta?' · '+type+' 카나스타':'')+(wilds?' · 와일드 '+wilds+'장':'');
+  return `<div class="mg compact${badge}${t===0?' mine':''}" data-rank="${rank}" data-t="${t}" role="group" aria-label="${description}" title="${description}">
+   <span class="meld-face${red?' red':''}" aria-hidden="true"><b>${rank}</b><span>${SYM[face.s]}</span></span>
+   <span class="meld-meta" aria-hidden="true"><b>${cards.length}장</b>${canasta?'<small>'+type+'</small>':wilds?'<small>와일드 '+wilds+'</small>':''}</span>
+  </div>`;
+ }).join('');
+}
+const backs=(n,cls='')=>Array.from({length:n},()=>`<div class="back ${cls}"></div>`).join('');
+function seatHTML(p,vertical){
+ if(p>=S.N)return '';
+ const act=S.turn===p&&S.phase!=='over'?' active':'';
+ const head=`<div class="row-label"><b>${who(p)}</b><span class="chip lv">${LV[S.level[p]]}</span><span class="chip">${S.hands[p].length}장</span></div>`;
+ return `<div class="seat${act}">${head}<div class="${vertical?'vbacks':'backs'}">${backs(Math.min(S.hands[p].length,4),'mini')}</div></div>`;
+}
+function render(){
+ if(FAST.on)return;
+ S.sel=new Set([...S.sel].filter(id=>S.hands[0].some(c=>c.id===id)));
+ const handBefore=flight?new Map(Array.from(document.querySelectorAll('#hand .card'),el=>[el.dataset.id,el.getBoundingClientRect().left])):null;
+ const N=S.N,hand=sortHand(S.hands[0]);
+ $('#handLabel').textContent='내 손패 · '+hand.length+'장';
+ $('#hand').innerHTML=hand.map((c,i)=>cardHTML(c,S.sel.has(c.id)?'sel':'',`data-hand="1" style="--i:${i};--fan:${Math.max(-4,Math.min(4,(i-(hand.length-1)/2)*.66))}deg"`)).join('');
+ const wrapW=$('#handWrap').clientWidth-40,cwR=($('#hand .card')&&$('#hand .card').offsetWidth)||74,n=hand.length;
+ const m=n>1?Math.min(8,(wrapW-n*cwR)/(n-1)):0;
+ const handCards=document.querySelectorAll('#hand .card');
+ handCards.forEach((el,i)=>{if(i>0)el.style.marginLeft=m+'px'});
+ if(handBefore)handCards.forEach(el=>{
+  const previous=handBefore.get(el.dataset.id);
+  if(previous===undefined||typeof el.animate!=='function')return;
+  const delta=previous-el.getBoundingClientRect().left;
+  if(Math.abs(delta)>1)el.animate([{translate:delta+'px 0'},{translate:'0px 0'}],
+   {duration:Math.min(tempo.move,350),easing:'cubic-bezier(.25,.2,.25,1)'});
+ });
+ $('#topSeat').innerHTML=seatHTML(N===4?2:1,false);
+ $('#leftSeat').innerHTML=N===4?seatHTML(1,true):'';
+ $('#rightSeat').innerHTML=N===4?seatHTML(3,true):'';
+ $('#leftSeat').style.display=$('#rightSeat').style.display=N===4?'flex':'none';
+ $('#oppMelds').innerHTML=meldsHTML(1);$('#myMelds').innerHTML=meldsHTML(0);
+ $('#myMeldLbl').textContent=N===4?'우리 팀 멜드 (나+파트너)':'내 멜드';
+ const r3=t=>S.red3[t].length?`<span class="chip r3">빨간3 ×${S.red3[t].length}</span>`:'';
+ $('#oppRed').innerHTML=r3(1);$('#myRed').innerHTML=r3(0);
+ $('#stock').innerHTML=S.stock.length?backs(Math.min(4,Math.ceil(S.stock.length/14)||1)).split('</div>').filter(Boolean).map((x,i)=>x.replace('class="back ',`style="left:${i*2}px;top:${-i*2}px" class="back `)+'</div>').join(''):'<div style="width:var(--cw);height:var(--ch);border:2px dashed rgba(255,255,255,.3);border-radius:9px"></div>';
+ $('#stockCap').textContent=`스톡 ${S.stock.length}장`;
+ const pile=S.pile,shown=pile.slice(-4);
+ $('#pileStack').innerHTML=pile.length?shown.map((c,i)=>i===shown.length-1?cardHTML(c,'',`style="left:${i*7}px" aria-label="맨 위 ${cname(c)}"`):`<div class="back" style="left:${i*7}px" aria-hidden="true"></div>`).join(''):'<div style="width:var(--cw);height:var(--ch);border:2px dashed rgba(255,255,255,.3);border-radius:9px"></div>';
+ $('#pileStack').style.width=`calc(var(--cw) + ${Math.max(0,shown.length-1)*7}px)`;
+ $('#pile').className=S.frozen?'frozen':'';
+ const tp=top();let badge='';
+ if(S.frozen)badge='<span class="badge">❄ 얼어붙음</span>';else if(tp&&tp.r==='3')badge='<span class="badge stop">✖ 못 가져감</span>';
+ $('#pile .badge')?.remove();$('#pile').insertAdjacentHTML('afterbegin',badge);
+ $('#pileCap').textContent=`버림 더미 ${pile.length}장`+(tp?` · 맨 위 ${cname(tp)}`:'')+(!S.frozen&&!S.initialDone[0]?' · 우리 팀 최초 멜드 전(얼어붙음 적용)':'');
+ const over=S.phase==='over',mine=S.turn===0&&!over;
+ $('#turnTxt').textContent=over?'판 종료':mine?'내 차례':`${who(S.turn)} 차례...`;
+ const pickup=S.lastPileTake;
+ $('#lastPileTake').textContent=pickup?`최근 가져감 · ${who(pickup.p)} · 맨 위 ${cname(pickup.card)} (${pickup.n}장)`:'';
+ $('#subTxt').textContent=`${S.handNo+1}번째 판 · 우리 팀 최초 멜드 기준 ${minInitial(0)}점`;
+ const need=minInitial(0);
+ $('#initInfo').textContent=S.initialDone[0]?'최초 멜드 완료':(meldCount(0)?`최초 멜드 ${meldPts(0)} / ${need}점`:`최초 멜드 ${need}점 필요`);
+ $('#oppInitInfo').textContent=S.initialDone[1]?'':'첫 멜드 '+minInitial(1)+'점';
+ let hint='';
+ if(over)hint='';
+ else if(!mine)hint=`${who(S.turn)}가 생각 중이에요...`;
+ else if(S.phase==='draw')hint='스톡을 뽑거나 버림 더미를 가져가세요. (끌어서 손패 쪽에 놓아도 돼요)';
+ else hint='카드를 끌어 내 멜드에 놓거나 [멜드] / 카드 1장을 버림 더미에 끌어놓거나 [버리기]로 턴 종료.';
+ $('#hint').textContent=hint;
+ $('#bDraw').disabled=!(mine&&S.phase==='draw');
+ $('#bTake').disabled=!(mine&&S.phase==='draw'&&pile.length>0);
+ $('#bMeld').disabled=!(mine&&S.phase==='play'&&S.sel.size>0);
+ $('#bDiscard').disabled=!(mine&&S.phase==='play'&&S.sel.size===1);
+ $('#bUndo').disabled=!(mine&&S.snap&&S.phase==='play');
+ $('#stock').style.pointerEvents=mine&&S.phase==='draw'?'auto':'none';
+ $('#pileStack').style.pointerEvents=mine&&S.phase==='draw'||(mine&&S.phase==='play')?'auto':'none';
+ $('#sMe').textContent=S.score[0];$('#sAi').textContent=S.score[1];
+ const live=t=>meldPts(t)+Object.values(S.melds[t]).reduce((s,a)=>s+(a.length>=7?(a.some(isWild)?300:500):0),0)+(meldCount(t)?(S.red3[t].length===4?800:S.red3[t].length*100):0);
+ $('#lMe').textContent=live(0);$('#lAi').textContent=live(1);
+ playFlight();
+ $('#target').textContent=`${S.target}점 먼저 달성`;
+ $('#tbScore').innerHTML=`<span>우리 팀 <b>${S.score[0]}</b></span><span class="goal">목표 ${S.target.toLocaleString('ko-KR')}</span><span>상대 팀 <b>${S.score[1]}</b></span>`;
+ $('#log').innerHTML=S.log.map(l=>`<div class="${l.k}">${l.m}</div>`).join('');$('#log').scrollTop=1e9;
+ [...S.hands[0],...S.pile,...Object.values(S.melds[0]).flat(),...Object.values(S.melds[1]).flat()].forEach(c=>SEEN.add(c.id));
+ document.dispatchEvent(new CustomEvent('canasta:render'));
+}
+let toastT;
+function toast(m,quiet){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),2600);if(!quiet)sfx('error')}
+function showResult(){
+ const R=S.result,ended=S.score.some(s=>s>=S.target);
+ const row=(l,f)=>`<tr><td>${l}</td><td>${f(R.res[0])}</td><td>${f(R.res[1])}</td></tr>`;
+ const sg=n=>(n>0?'+':'')+n;
+ let title=R.out===null?'스톡 소진':`${who(R.out)}가 나갔어요!`,extra='';
+ if(ended){const w=S.score[0]===S.score[1]?'무승부':S.score[0]>S.score[1]?'승리! 축하해요':'상대 팀 승리';title=`게임 종료 - ${w}`;extra=`<p style="text-align:center;font-size:18px;color:var(--gold)">최종 ${S.score[0]} : ${S.score[1]}</p>`;sfx(S.score[0]>=S.score[1]?'win':'lose')}
+ $('#resultBox').innerHTML=`<h2>${title}</h2><table><tr><th></th><th>우리 팀</th><th>상대 팀</th></tr>
+ ${row('멜드 카드 점수',r=>sg(r.mp))}${row('카나스타 보너스',r=>sg(r.cb))}${row('빨간 3',r=>`${sg(r.r3)} <small style="opacity:.6">(${r.n}장)</small>`)}
+ ${row('나가기 보너스',r=>sg(r.ob))}${row('팀 손패 감점',r=>sg(-r.hp))}
+ <tr><td><b>이번 판 합계</b></td><td><b>${sg(R.res[0].total)}</b></td><td><b>${sg(R.res[1].total)}</b></td></tr>
+ <tr><td><b>누적 점수</b></td><td class="big">${S.score[0]}</td><td class="big">${S.score[1]}</td></tr></table>${extra}
+ <div class="btns">${ended?'<button id="bAgain">새 게임</button>':'<button id="bNext">다음 판</button>'}</div>`;
+ $('#resultOv').classList.add('show');
+ document.dispatchEvent(new CustomEvent('canasta:result',{detail:{ended,won:S.score[0]>S.score[1],handWon:R.res[0].total>R.res[1].total}}));
+ $('#bNext')?.addEventListener('click',()=>{$('#resultOv').classList.remove('show');S.handNo++;newHand();sfx('deal');afterHuman()});
+ $('#bAgain')?.addEventListener('click',()=>{$('#resultOv').classList.remove('show');$('#startOv').classList.add('show')});
+}
+let AIRUN=false;
+async function runAI(){
+ if(AIRUN)return;AIRUN=true;
+ try{
+  while(S.phase!=='over'&&S.turn!==0){const p=S.turn;await aiTurn(p);render();await wait(tempo.move+tempo.settle);if(S.phase!=='over'&&S.turn===0){sfx('turn')}}
+ }catch(e){console.error(e);toast('AI 오류: '+e.message,true)}
+ AIRUN=false;render();if(S.phase==='over')setTimeout(showResult,600);
+}
+function afterHuman(){render();if(S.phase==='over'){setTimeout(showResult,500);return}if(S.turn!==0)runAI()}
+
+/* ---------- human actions ---------- */
+function fail2(r){toast(r.reason);return false}
+async function hDraw(){
+ const r=drawStock(0);if(!r.ok)return fail2(r);
+ if(!r.ended){log(`스톡에서 ${cname(r.card)} 뽑음`+(r.reds?` (빨간 3 ${r.reds}장 자동 공개)`:''),'me');sfx('draw');if(r.reds)sfx('red3')}
+ afterHuman();
+}
+async function hTake(){
+ const ids=[...S.sel],r=takePile(0,ids);if(!r.ok)return fail2(r);
+ log(`맨 위 ${cname(r.card)}로 ${r.rank} 멜드, 더미 ${r.n}장 가져옴`,'me');sfx('take');S.sel.clear();afterHuman();
+}
+async function hMeld(rank){
+ const ids=[...S.sel],n=ids.length;if(!n){toast('카드를 먼저 선택하세요');return}
+ const cards=pick(0,ids);if(!cards)return;
+ const nat=cards.filter(c=>!isWild(c));
+ let fn;
+ if(rank)fn=()=>addTo(0,rank,ids);
+ else if(nat.length&&S.melds[0][nat[0].r]&&new Set(nat.map(c=>c.r)).size===1)fn=()=>addTo(0,nat[0].r,ids);
+ else fn=()=>meldNew(0,ids);
+ const cc=canastaCount(0);
+ const r=await tryAct(0,fn);
+ if(!r.ok)return fail2(r);
+ log(`${r.rank} 멜드 (${r.n}장)`,'me');sfx(canastaCount(0)>cc?'canasta':'meld');S.sel.clear();afterHuman();
+}
+async function hDiscard(id){
+ id=id||[...S.sel][0];const c=S.hands[0].find(x=>x.id===id);
+ if(!c){toast('버릴 카드를 한 장 선택하세요');return}
+ const r=await tryAct(0,()=>discard(0,id));
+ if(!r.ok)return fail2(r);
+ log(`${cname(c)} 버림`,'me');sfx('discard');S.sel.clear();afterHuman();
+}
+$('#hand').addEventListener('click',e=>{
+ if(recentDrag())return;const el=e.target.closest('.card');if(!el||S.turn!==0||S.phase==='over')return;
+ const id=+el.dataset.id;S.sel.has(id)?S.sel.delete(id):S.sel.add(id);sfx('select');render();
+});
+$('#myMelds').addEventListener('click',e=>{
+ const g=e.target.closest('.mg');if(!g||S.turn!==0)return;
+ if(S.phase!=='play'){toast('먼저 카드를 뽑으세요');return}
+ hMeld(g.dataset.rank);
+});
+$('#bDraw').onclick=()=>hDraw();
+$('#stock').onclick=()=>{if(recentDrag())return;if(S.phase==='draw'&&S.turn===0)hDraw()};
+$('#bTake').onclick=()=>hTake();
+$('#pileStack').onclick=()=>{if(recentDrag())return;if(S.phase==='draw'&&S.turn===0)hTake()};
+$('#bMeld').onclick=()=>hMeld();
+$('#bDiscard').onclick=()=>hDiscard();
+$('#bUndo').onclick=()=>{const r=restore();if(!r.ok)return fail2(r);log('이번 턴 멜드를 되돌렸어요','me');S.sel.clear();render()};
+
+/* ---------- drag and drop (pointer events: mouse / touch / pencil) ---------- */
+function setSelClasses(){document.querySelectorAll('#hand .card').forEach(e=>e.classList.toggle('sel',S.sel.has(+e.dataset.id)))}
+let PD=null,lastDrag=0;
+function zoneOf(t,x,y){
+ if(!t||!t.closest)return null;
+ if(S.drag==='hand'){
+  const pile=$('#pileBox');
+  if(t.closest('#pileBox'))return{k:'discard',el:pile};
+  const g=t.closest('#myMelds .mg');if(g)return{k:'add',el:g,rank:g.dataset.rank};
+  const m=t.closest('#myMelds');if(m)return{k:'new',el:m};
+  const rect=pile.getBoundingClientRect(),margin=22;
+  if(x>=rect.left-margin&&x<=rect.right+margin&&y>=rect.top-margin&&y<=rect.bottom+margin){
+   return{k:'discard',el:pile};
+  }
+ }else if(S.drag==='stock'||S.drag==='pile'){
+  const h=t.closest('#handWrap');if(h)return{k:S.drag,el:h};
+ }
+ return null;
+}
+function clearOver(keep){document.querySelectorAll('.dz-over').forEach(x=>{if(x!==keep)x.classList.remove('dz-over')})}
+document.addEventListener('pointerdown',e=>{
+ if(e.button>0||S.turn!==0||S.phase==='over'||PD)return;
+ const hc=e.target.closest('#hand .card'),st=e.target.closest('#stock'),pl=e.target.closest('#pileStack');
+ let kind=null;
+ if(hc)kind='hand';else if(st&&S.phase==='draw')kind='stock';else if(pl&&S.phase==='draw')kind='pile';
+ if(!kind)return;
+ PD={kind,el:hc||st||pl,id:hc?+hc.dataset.id:0,x0:e.clientX,y0:e.clientY,started:false,pid:e.pointerId};
+});
+function startDrag(e){
+ PD.started=true;S.drag=PD.kind;
+ const g=$('#ghost');
+ if(PD.kind==='hand'){
+  if(!S.sel.has(PD.id)){S.sel=new Set([PD.id]);setSelClasses()}
+  const c=S.hands[0].find(x=>x.id===PD.id);
+  g.innerHTML=cardHTML(c,'')+(S.sel.size>1?'<div class="gcount">'+S.sel.size+'</div>':'');
+  PD.el.style.opacity='.35';document.body.classList.add('dragging','d-hand');
+ }else if(PD.kind==='stock'){g.innerHTML='<div class="back"></div>';document.body.classList.add('dragging','d-stock')}
+ else{const c=top();g.innerHTML=c?cardHTML(c,''):'<div class="back"></div>';document.body.classList.add('dragging','d-pile')}
+ g.querySelectorAll('.enter').forEach(x=>x.classList.remove('enter'));
+ g.style.display='block';
+ try{PD.el.setPointerCapture&&PD.el.setPointerCapture(PD.pid)}catch(_){}
+}
+function endDrag(){
+ const g=$('#ghost');g.style.display='none';g.innerHTML='';
+ document.body.classList.remove('dragging','d-hand','d-stock','d-pile');clearOver();
+ if(PD&&PD.el)PD.el.style.opacity='';
+ S.drag=null;PD=null;
+}
+document.addEventListener('pointermove',e=>{
+ if(!PD||e.pointerId!==PD.pid)return;
+ if(!PD.started){if(Math.hypot(e.clientX-PD.x0,e.clientY-PD.y0)<8)return;startDrag(e)}
+ e.preventDefault();
+ const g=$('#ghost');g.style.left=e.clientX+'px';g.style.top=e.clientY+'px';
+ const z=zoneOf(document.elementFromPoint(e.clientX,e.clientY),e.clientX,e.clientY);clearOver(z&&z.el);if(z)z.el.classList.add('dz-over');
+},{passive:false});
+document.addEventListener('pointerup',async e=>{
+ if(!PD||e.pointerId!==PD.pid)return;
+ if(!PD.started){PD=null;return}
+ lastDrag=Date.now();
+ const d=PD.kind,draggedId=PD.id,z=zoneOf(document.elementFromPoint(e.clientX,e.clientY),e.clientX,e.clientY);
+ endDrag();
+ if(!z){render();return}
+ if(d==='hand'){
+  if(S.phase!=='play'){toast('먼저 스톡을 뽑거나 더미를 가져가세요');render();return}
+  if(z.k==='add')await hMeld(z.rank);
+  else if(z.k==='new')await hMeld();
+  else{await hDiscard(draggedId)}
+ }else if(d==='stock')await hDraw();
+ else if(d==='pile')await hTake();
+});
+document.addEventListener('pointercancel',()=>{if(PD){endDrag();render()}});
+const recentDrag=()=>Date.now()-lastDrag<350;
+
+/* ---------- ui wiring ---------- */
+const openMenu=o=>{$('#bMenu').setAttribute('aria-expanded',String(o));$('#side').inert=!o;$('#side').classList.toggle('open',o);$('#drawerBg').classList.toggle('show',o);$('#bCloseMenu').style.display=o?'block':'none'};
+$('#bMenu').onclick=()=>openMenu(true);$('#bCloseMenu').onclick=$('#drawerBg').onclick=()=>openMenu(false);
+$('#bRules').onclick=$('#bRules2').onclick=()=>$('#rulesOv').classList.add('show');
+$('#bRulesClose').onclick=()=>$('#rulesOv').classList.remove('show');
+$('#bNew').onclick=()=>{openMenu(false);$('#startOv').classList.add('show')};
+$('#bSound').onclick=()=>{MUTE=!MUTE;$('#bSound').textContent=MUTE?'소리 꺼짐':'소리 켜짐';if(!MUTE)sfx('yes')};
+const settingIds=['modeSel','lvPartner','lvOpp','tempoSel','targetSel'];
+try{
+ const previous=JSON.parse(localStorage.getItem('canasta-settings')||'{}');
+ for(const id of settingIds){
+  const field=$('#'+id);
+  if(Array.from(field.options).some(option=>option.value===previous[id]))field.value=previous[id];
+ }
+}catch(_){}
+$('#bStart').onclick=()=>{
+ if(AIRUN){toast('AI 턴이 끝나면 새 게임을 시작할 수 있어요');return}
+ ac();$('#startOv').classList.remove('show');
+ try{localStorage.setItem('canasta-settings',JSON.stringify(Object.fromEntries(settingIds.map(id=>[id,$('#'+id).value]))))}catch(_){}
+ tempo=TEMPOS[$('#tempoSel').value]||TEMPOS.normal;
+ const N=+$('#modeSel').value;
+ newGame({N,target:+$('#targetSel').value,lvPartner:+$('#lvPartner').value,lvOpp:+$('#lvOpp').value});
+ sfx('deal');afterHuman();
+};
+window.addEventListener('resize',()=>{if(S.hands&&S.hands.length)render()});
+window.__C={get S(){return S},newGame,newHand,aiTurn,render,showResult,FAST,drawStock,takePile,discard,meldNew,addTo,aiPermit,LV,
+ total:()=>S.stock.length+S.pile.length+S.hands.reduce((s,h)=>s+h.length,0)+S.red3[0].length+S.red3[1].length+Object.values(S.melds[0]).flat().length+Object.values(S.melds[1]).flat().length};
+S.hands=[[],[],[],[]];S.melds=[{},{}];S.red3=[[],[]];S.stock=[];S.pile=[];S.initialDone=[false,false];S.startScore=[0,0];S.level=[1,1,1,1];
+render();
+})();

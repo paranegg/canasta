@@ -1,0 +1,62 @@
+/* Effects, themes and polish layered on top of style.css (kept separate so the base design stays untouched). */
+
+/* ---------- felt texture ---------- */
+:root{--noise:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .6 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)' opacity='.55'/></svg>")}
+#table{background-image:var(--noise);background-blend-mode:soft-light}
+
+/* ---------- table themes (default green = no attribute) ---------- */
+html[data-table=navy]{--bg:#14304a;--sh:#06121d99;--tile:#1b3c5c;--tb:#7ea6c966;--btn:#1d4468;--modal:#162f47}
+html[data-table=wine]{--bg:#4a1f2b;--sh:#1d080e99;--tile:#5b2a38;--tb:#c9909c66;--btn:#6a2f40;--modal:#3f1b26}
+html[data-table=charcoal]{--bg:#272f2e;--sh:#0a0e0e99;--tile:#323c3a;--tb:#a9b8b466;--btn:#3a4745;--modal:#202827}
+html[data-table] #table{background-color:var(--bg);box-shadow:inset 0 0 90px var(--sh)}
+html[data-table] #table .mg.compact:not(.can-red):not(.can-blk){background:var(--tile);border-color:var(--tb)}
+html[data-table] #actions button.sec,html[data-table] #topbar button.sec{background:var(--btn)}
+html[data-table] .modal,html[data-table] #startOv .modal{background:var(--modal)}
+html[data-table] #side{background:var(--modal)}
+
+/* ---------- card back themes (default teal = no attribute) ---------- */
+html[data-back=navy] .back{background:repeating-linear-gradient(45deg,#1d3566 0 4px,#2a4b8f 4px 8px);box-shadow:0 2px 5px #0008,inset 0 0 0 1px #101f45}
+html[data-back=wine] .back{background:repeating-linear-gradient(45deg,#6b2535 0 4px,#8b3347 4px 8px);box-shadow:0 2px 5px #0008,inset 0 0 0 1px #3a121c}
+html[data-back=gold] .back{background:repeating-linear-gradient(45deg,#8a6a21 0 4px,#b08a33 4px 8px);box-shadow:0 2px 5px #0008,inset 0 0 0 1px #5a4513}
+
+/* ---------- effects layer ---------- */
+#fx{position:fixed;inset:0;pointer-events:none;z-index:120;overflow:hidden}
+.fx-p{position:absolute;left:0;top:0;will-change:transform,opacity}
+.fx-text{position:absolute;transform:translate(-50%,-50%);font:800 20px/1 Georgia,"Times New Roman",serif;color:#ffe08a;text-shadow:0 2px 6px #000b,0 0 14px #f2c94c88;white-space:nowrap;will-change:transform,opacity}
+.fx-text.red{color:#ff9d9d;text-shadow:0 2px 6px #000b,0 0 14px #ff5a5a88}
+.fx-text.ice{color:#d6f2ff;text-shadow:0 2px 6px #000b,0 0 14px #66c8ff99}
+.fx-text.opp{font-size:15px;color:#f3d3cf}
+
+@keyframes tile-pulse{0%{box-shadow:0 0 0 0 #f2c94cbb}70%{box-shadow:0 0 0 14px #f2c94c00}100%{box-shadow:0 0 0 0 #f2c94c00}}
+.mg.fx-pulse{animation:tile-pulse .9s ease-out 2}
+
+@keyframes seat-pulse{50%{box-shadow:0 0 0 1px #e4c37a,0 0 14px #e4c37a66}}
+.seat.active{animation:seat-pulse 1.6s ease-in-out infinite}
+
+/* frozen pile: slow frost glow + drifting flakes */
+@keyframes frost{50%{box-shadow:0 0 0 2px #b2e4fabb,0 0 16px 3px #7fd0f755}}
+#pile.frozen .stack::after{animation:frost 2.4s ease-in-out infinite}
+@keyframes snow{0%{opacity:0;transform:translate(-50%,0)}25%{opacity:.9}100%{opacity:0;transform:translate(-50%,-28px)}}
+#pile.frozen .stack::before{content:"\2744   \2744";position:absolute;left:50%;top:-4px;transform:translateX(-50%);color:#d6f2ff;font-size:13px;letter-spacing:10px;white-space:nowrap;opacity:0;animation:snow 3.2s linear infinite;pointer-events:none;text-shadow:0 0 6px #7fd0f7;z-index:6}
+
+/* joker sheen */
+.card.joker{overflow:hidden}
+.card.joker::after{content:"";position:absolute;inset:-30% -60%;background:linear-gradient(100deg,transparent 42%,#ffffffaa 50%,transparent 58%);transform:translateX(-80%);animation:sheen 5.5s ease-in-out infinite;pointer-events:none}
+@keyframes sheen{0%,60%{transform:translateX(-80%)}100%{transform:translateX(80%)}}
+
+/* selected card lift */
+#hand .card.sel{box-shadow:0 0 0 2px #f2c94c,0 10px 18px #0009}
+
+/* modals pop in */
+@keyframes modal-pop{from{opacity:0;transform:scale(.95) translateY(10px)}}
+.overlay.show .modal{animation:modal-pop .3s cubic-bezier(.2,.9,.3,1.1)}
+
+/* menu: theme + install hint */
+.themebox{display:grid;grid-template-columns:auto 1fr;gap:8px 10px;align-items:center;font-size:12px;color:#cfe3d5;background:#ffffff0d;border-radius:10px;padding:8px 10px}
+.themebox select{width:100%;min-height:36px;background:#0c2922;color:#fff;border:1px solid #b5d1bd66;border-radius:6px;padding:4px 6px;font:inherit}
+.hintline{font-size:11px;color:#9db8ad;line-height:1.5}
+.hintline b{color:#cfe3d5}
+
+@media (prefers-reduced-motion:reduce){
+ .seat.active,#pile.frozen .stack::after,#pile.frozen .stack::before,.card.joker::after,.mg.fx-pulse,.overlay.show .modal{animation:none}
+}

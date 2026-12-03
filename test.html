@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>카나스타 자동 테스트</title>
+<style>
+body{font-family:"Malgun Gothic",system-ui,sans-serif;background:#0d1b17;color:#e8f2ec;margin:0;padding:24px;max-width:860px;margin-inline:auto}
+h1{font-size:22px;color:#f2c94c}p{color:#9db8ad;font-size:14px;line-height:1.6}
+table{width:100%;border-collapse:collapse;margin:16px 0;font-size:14px}th,td{padding:8px 10px;border-bottom:1px solid #ffffff1a;text-align:left}th{color:#f2c94c}
+.ok{color:#7ee2a0;font-weight:700}.bad{color:#ff8a8a;font-weight:700}.run{color:#f2c94c}
+button{font:inherit;padding:10px 18px;border-radius:8px;border:0;background:#e6c681;color:#222;font-weight:700;cursor:pointer}
+iframe{position:absolute;left:-9999px;width:1180px;height:820px;border:0}
+#sum{font-size:18px;font-weight:700;margin-top:8px}
+</style></head><body>
+<h1>카나스타 자동 테스트</h1>
+<p>게임 규칙 엔진과 AI를 AI끼리 여러 판 돌려서 (1) 카드 108장이 항상 보존되는지, (2) 턴이 멈추지 않는지, (3) 모든 판이 정상 종료되는지, (4) 레벨 차이가 최소한 나는지를 확인해요. 고치고 나서 이 페이지를 열어 모두 통과인지 보세요.</p>
+<p>판 수: <select id="hands"><option>30</option><option selected>60</option><option>150</option></select> <button id="go">다시 실행</button></p>
+<table><thead><tr><th>시나리오</th><th>판 수</th><th>결과</th><th>상세</th></tr></thead><tbody id="rows"></tbody></table>
+<div id="sum"></div>
+<iframe id="g" src="index.html?test"></iframe>
+<script>
+const $=s=>document.querySelector(s);
+const SCEN=[
+ {name:'4인 보통 vs 보통',N:4,a:1,b:1,check:'stable'},
+ {name:'2인 보통 vs 보통',N:2,a:1,b:1,check:'stable'},
+ {name:'4인 어려움 vs 보통',N:4,a:2,b:1,check:'stable'},
+ {name:'4인 전문가 vs 어려움',N:4,a:3,b:2,check:'stable'},
+ {name:'4인 전문가 vs 전문가',N:4,a:3,b:3,check:'stable'},
+ {name:'4인 보통 vs 쉬움 (보통이 크게 이겨야 함)',N:4,a:1,b:0,check:'strong'},
+ {name:'4인 전문가 vs 쉬움 (전문가가 크게 이겨야 함)',N:4,a:3,b:0,check:'strong'}
+];
+function ready(w){return new Promise(res=>{const t=setInterval(()=>{if(w.__C){clearInterval(t);res()}},50)})}
+async function runOne(C,s,hands){
+ C.FAST.on=true;
+ C.newGame({N:s.N,target:1e9,sim:true,lvSelf:s.a,lvPartner:s.a,lvOpp:s.b});
+ const st={bad:null,done:0};
+ for(let h=0;h<hands;h++){
+  let g=0;
+  while(C.S.phase!=='over'&&g<800){
+   const p=C.S.turn;await C.aiTurn(p);g++;
+   if(C.total()!==108){st.bad='카드 수 '+C.total();break}
+   if(C.S.phase==='draw'&&C.S.turn===p){st.bad='턴이 멈춤';break}
+  }
+  if(!st.bad&&g>=800)st.bad='판이 끝나지 않음';
+  if(st.bad)break;
+  st.done++;C.S.handNo++;C.newHand();
+ }
+ st.score=[...C.S.score];C.FAST.on=false;
+ st.ratio=st.score[0]/Math.max(1,st.score[0]+st.score[1]);
+ return st;
+}
+async function runAll(){
+ const w=$('#g').contentWindow;await ready(w);
+ const hands=+$('#hands').value,rows=$('#rows');rows.innerHTML='';let fails=0;
+ const errBar=w.document.getElementById('errBar');
+ const first=document.createElement('tr');
+ first.innerHTML='<td>페이지 로드 (JS 오류 없음)</td><td>-</td><td class="'+(errBar?'bad':'ok')+'">'+(errBar?'실패':'통과')+'</td><td>'+(errBar?errBar.textContent:'')+'</td>';
+ rows.appendChild(first);if(errBar)fails++;
+ for(const s of SCEN){
+  const tr=document.createElement('tr');tr.innerHTML='<td>'+s.name+'</td><td>-</td><td class="run">실행 중…</td><td></td>';rows.appendChild(tr);
+  await new Promise(r=>setTimeout(r,30));
+  const r=await runOne(w.__C,s,hands);
+  let ok=!r.bad&&r.done===hands,detail='점수 '+r.score.join(' : ')+' (우리 비율 '+(r.ratio*100).toFixed(0)+'%)';
+  if(r.bad)detail=r.bad;
+  else if(s.check==='strong'&&r.ratio<0.8){ok=false;detail+=' - 기대보다 약함'}
+  tr.innerHTML='<td>'+s.name+'</td><td>'+r.done+'/'+hands+'</td><td class="'+(ok?'ok':'bad')+'">'+(ok?'통과':'실패')+'</td><td>'+detail+'</td>';
+  if(!ok)fails++;
+ }
+ $('#sum').innerHTML=fails?'<span class="bad">실패 '+fails+'건</span>':'<span class="ok">모두 통과</span>';
+ document.title=(fails?'FAIL ':'PASS ')+'카나스타 테스트';
+ window.__RESULT={fails};
+}
+$('#go').onclick=runAll;
+$('#g').addEventListener('load',()=>runAll());
+</script></body></html>
