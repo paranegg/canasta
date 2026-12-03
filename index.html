@@ -249,10 +249,24 @@ button:focus-visible,select:focus-visible{outline:3px solid #f6d17d;outline-offs
  #topSeat .backs .back,.sideSeat .vbacks .back{width:28px;height:37px}
 }
 @media (min-width:720px) and (min-aspect-ratio:11/10) and (min-height:600px){
- #handWrap{--hand-cw:clamp(88px,min(10.7vw,15vh),126px);padding-top:28px;height:calc(var(--hand-cw)*1.4 + 37px)}
+ #handWrap{--hand-cw:clamp(81px,min(9.9vw,14vh),116px);padding-top:28px;height:calc(var(--hand-cw)*1.4 + 37px)}
  #handLabel{left:18px;font-size:14px}
 }
 @media (max-height:540px){#handLabel{top:2px;font-size:11px}}
+
+/* Preserve the rank and count even when several opposing melds fill the lane. */
+#oppMelds{scrollbar-width:thin;scrollbar-color:#a2c1ad #143b31}
+#oppMelds .mg{display:grid;justify-items:start;gap:4px;padding:4px 7px 6px}
+#oppMelds .tag{position:static;background:#083127;color:#f6f1dc;font-size:13px;font-weight:700;line-height:1.55;padding:1px 6px;border-radius:3px}
+#oppMelds .can-red .tag{background:#722d38;color:#fff7f5}
+#oppMelds .can-blk .tag{background:#202e30;color:#fff8e7}
+#oppMelds .fan .card+.card{margin-left:calc(15px - var(--mw))}
+#oppMelds .mini .corner b{font-size:max(10px,calc(var(--cw)*.27))}
+@media(min-width:720px) and (min-aspect-ratio:11/10) and (min-height:600px){
+ #oppMelds{--mw:clamp(38px,4.3vw,54px);--mh:calc(var(--mw)*1.4);gap:8px 14px}
+ #oppMelds .fan .card+.card{margin-left:calc(18px - var(--mw))}
+ #oppMelds .tag{font-size:14px}
+}
 </style>
 </head>
 <body>
@@ -760,7 +774,8 @@ function meldsHTML(t){
  return ranks.map(r=>{
   const m=S.melds[t][r],can=m.length>=7,red=!m.some(isWild);
   const cls=(can?(red?' can-red':' can-blk'):'')+(t===0?' mine':'');
-  const tag=can?(red?'★ 레드 카나스타':'★ 블랙 카나스타'):`${r} · ${m.length}장`;
+  const total=`${r} · ${m.length}장`;
+  const tag=can?`${total} · ${red?'레드':'블랙'} 카나스타`:total;
   return `<div class="mg${cls}" data-rank="${r}" data-t="${t}"><span class="tag">${tag}</span><div class="fan">${m.map(c=>cardHTML(c,'mini')).join('')}</div></div>`;
  }).join('');
 }
