@@ -156,6 +156,9 @@ body.d-stock #handWrap,body.d-pile #handWrap{outline:3px dashed var(--gold);outl
  #mid{flex:1.4}
 }
 @media (max-height:700px){ #hint{display:none} }
+.flight-card{position:fixed;z-index:80;pointer-events:none;margin:0!important;box-shadow:0 8px 14px #0007}
+.flight-arrival{visibility:hidden}
+@media(prefers-reduced-motion:reduce){.enter{animation:none}}
 </style>
 </head>
 <body>
@@ -210,7 +213,8 @@ body.d-stock #handWrap,body.d-pile #handWrap{outline:3px dashed var(--gold);outl
  <div class="opts">
   <label>모드</label><select id="modeSel"><option value="4" selected>4인 팀전 (나+파트너 AI vs AI 2명)</option><option value="2">2인 대전 (나 vs AI)</option></select>
   <label>파트너 AI 레벨</label><select id="lvPartner"><option value="0">쉬움</option><option value="1">보통</option><option value="2" selected>어려움</option><option value="3">전문가</option></select>
-  <label>상대 AI 레벨</label><select id="lvOpp"><option value="0">쉬움</option><option value="1" selected>보통</option><option value="2">어려움</option><option value="3">전문가</option></select>
+  <label>상대 AI 레벨</label><select id="lvOpp"><option value="0">쉬움</option><option value="1">보통</option><option value="2" selected>어려움</option><option value="3">전문가</option></select>
+  <label for="tempoSel">카드 진행 속도</label><select id="tempoSel"><option value="slow">여유롭게</option><option value="normal" selected>보통</option><option value="quick">빠르게</option></select>
   <label>목표 점수</label><select id="targetSel"><option value="1500">1,500점 (짧게)</option><option value="3000">3,000점</option><option value="5000" selected>5,000점 (정식)</option></select>
  </div>
  <div class="lvdesc"><b>쉬움</b> 규칙만 지키는 초보 / <b>보통</b> 기본 전략 / <b>어려움</b> 버린 카드를 기억하고 안전하게 버림, 파트너와 협력 / <b>전문가</b> 어려움 + 상대 종반 대응, 더미 얼리기·막기, 신중한 나가기 허락</div>
@@ -241,6 +245,8 @@ window.addEventListener('error',e=>{let b=document.getElementById('errBar');if(!
 'use strict';
 const $=s=>document.querySelector(s);
 const FAST={on:false};
+const TEMPOS={slow:{think:950,move:620,settle:420},normal:{think:720,move:460,settle:300},quick:{think:350,move:260,settle:160}};
+let tempo=TEMPOS.normal;
 const wait=ms=>FAST.on?Promise.resolve():new Promise(r=>setTimeout(r,ms));
 const RANKS=['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
 const SUITS=['S','H','D','C'];
@@ -261,24 +267,38 @@ const T=p=>p%2;
 /* ---------- sound ---------- */
 let AC=null,MUTE=false;
 function ac(){if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(AC&&AC.state==='suspended')AC.resume();return AC}
-function tone(f,d,type='sine',v=.15,t0=0,f2){const a=MUTE||FAST.on?null:ac();if(!a)return;const o=a.createOscillator(),g=a.createGain(),t=a.currentTime+t0;o.type=type;o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+d+.02)}
-function noise(d,v,hz,t0=0){const a=MUTE||FAST.on?null:ac();if(!a)return;const n=Math.floor(a.sampleRate*d),b=a.createBuffer(1,n,a.sampleRate),x=b.getChannelData(0);for(let i=0;i<n;i++)x[i]=(Math.random()*2-1)*(1-i/n);const s=a.createBufferSource();s.buffer=b;const f=a.createBiquadFilter();f.type='bandpass';f.frequency.value=hz;f.Q.value=.8;const g=a.createGain();g.gain.value=v;s.connect(f);f.connect(g);g.connect(a.destination);s.start(a.currentTime+t0)}
+// Short filtered noise bursts model card edges brushing and tapping the felt.
+function texture(duration, volume, hz, delay=0){
+ if(MUTE||FAST.on)return;
+ const audio=ac();if(!audio)return;
+ const start=audio.currentTime+delay;
+ const count=Math.ceil(audio.sampleRate*duration);
+ const buffer=audio.createBuffer(1,count,audio.sampleRate);
+ const data=buffer.getChannelData(0);
+ for(let i=0;i<count;i++)data[i]=Math.random()*2-1;
+ const source=audio.createBufferSource(),filter=audio.createBiquadFilter(),gain=audio.createGain();
+ source.buffer=buffer;filter.type='bandpass';filter.frequency.value=hz;filter.Q.value=.65;
+ gain.gain.setValueAtTime(.0001,start);
+ gain.gain.linearRampToValueAtTime(volume,start+.004);
+ gain.gain.exponentialRampToValueAtTime(.0001,start+duration);
+ source.connect(filter);filter.connect(gain);gain.connect(audio.destination);source.start(start);
+}
+const paper=delay=>texture(.11,.32,2100,delay);
+const felt=delay=>{texture(.09,.44,480,delay);texture(.032,.18,1650,delay)};
 const SFX={
- deal(){noise(.05,.35,3200)},
- draw(){noise(.1,.4,2400);},
- select(){tone(900,.04,'square',.04)},
- meld(){tone(520,.12,'triangle',.18);tone(780,.16,'triangle',.18,.07)},
- canasta(){[523,659,784,1047].forEach((f,i)=>tone(f,.28,'triangle',.2,i*.09))},
- discard(){noise(.06,.5,900);tone(180,.07,'sine',.2)},
- take(){noise(.35,.35,1400);tone(300,.3,'sine',.12,0,700)},
- error(){tone(150,.22,'sawtooth',.1);tone(120,.22,'sawtooth',.1,.08)},
- red3(){tone(880,.1,'sine',.15);tone(1320,.22,'sine',.15,.08)},
- turn(){tone(660,.09,'sine',.07);tone(880,.12,'sine',.07,.08)},
- ask(){tone(500,.12,'sine',.15);tone(500,.12,'sine',.15,.18)},
- yes(){tone(660,.1,'triangle',.15);tone(990,.15,'triangle',.15,.08)},
- no(){tone(300,.25,'sawtooth',.1,0,200)},
- win(){[523,659,784,1047,1319].forEach((f,i)=>tone(f,.35,'triangle',.2,i*.12))},
- lose(){[392,349,311,262].forEach((f,i)=>tone(f,.4,'sawtooth',.09,i*.18))}
+ deal(){paper(0);paper(.10);paper(.21);felt(.30)},
+ draw(){paper(0)},
+ select(){texture(.038,.13,1850)},
+ meld(){paper(0);felt(.13);felt(.20)},
+ canasta(){paper(0);felt(.15);felt(.27)},
+ discard(){felt(0)},
+ take(){paper(0);paper(.07);felt(.16)},
+ red3(){felt(.10)},
+ error(){texture(.08,.15,380)},
+ yes(){felt(0)},
+ no(){texture(.065,.12,380)},
+ win(){paper(0);felt(.13);felt(.26)},
+ lose(){felt(0)}
 };
 const sfx=n=>{try{SFX[n]&&SFX[n]()}catch(e){}};
 
@@ -295,6 +315,7 @@ function newGame(cfg){
  SEEN.clear();newHand();
 }
 function newHand(){
+ flight=null;
  const N=S.N;
  S.stock=makeDeck();S.pile=[];S.frozen=false;S.hands=Array.from({length:N},()=>[]);S.melds=[{},{}];S.red3=[[],[]];
  S.initialDone=[false,false];S.startScore=[...S.score];S.snap=null;S.result=null;S.sel=new Set();S.outPerm=null;
@@ -317,8 +338,44 @@ const frozenFor=t=>S.frozen||!S.initialDone[t];
 const top=()=>S.pile[S.pile.length-1];
 const fail=(r,ask)=>({ok:false,reason:r,ask:!!ask});
 const cloneMelds=m=>Object.fromEntries(Object.entries(m).map(([k,v])=>[k,[...v]]));
+let flight=null;
+function seatSelector(p){
+ return p===0?'#hand':S.N===2||p===2?'#topSeat .seat':p===1?'#leftSeat .seat':'#rightSeat .seat';
+}
+function queueFlight(from,to,card=null){
+ if(FAST.on||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
+ const source=$(from);
+ if(source)flight={start:source.getBoundingClientRect(),to,card};
+}
+function playFlight(){
+ const move=flight;flight=null;
+ if(!move)return;
+ const target=$(move.to);
+ if(!target||typeof target.animate!=='function')return;
+ const end=target.getBoundingClientRect(),start=move.start;
+ const isCard=target.matches('.card');
+ const ghost=document.createElement('div');
+ ghost.innerHTML=move.card?cardHTML(move.card):'<div class="back"></div>';
+ const el=ghost.firstElementChild;
+ el.classList.remove('enter');
+ el.classList.add('flight-card');
+ el.setAttribute('aria-hidden','true');
+ const width=isCard?end.width:($('#stock').offsetWidth||55);
+ const height=isCard?end.height:width*1.4;
+ Object.assign(el.style,{width:width+'px',height:height+'px',left:end.left+end.width/2-width/2+'px',top:end.top+end.height/2-height/2+'px'});
+ const dx=start.left+start.width/2-end.left-end.width/2;
+ const dy=start.top+start.height/2-end.top-end.height/2;
+ document.body.append(el);
+ if(isCard)target.classList.add('flight-arrival');
+ const animation=el.animate([
+  {transform:`translate(${dx}px,${dy}px) rotate(-8deg) scale(.88)`},
+  {transform:'translate(0,0) rotate(0) scale(1)'}
+ ],{duration:tempo.move,easing:'cubic-bezier(.22,.68,.25,1)'});
+ const finish=()=>{el.remove();target.classList.remove('flight-arrival')};
+ animation.onfinish=finish;animation.oncancel=finish;
+}
 function snap(p){const t=T(p);return{phase:S.phase,hand:[...S.hands[p]],melds:cloneMelds(S.melds[t]),red3:[...S.red3[t]],pile:[...S.pile],frozen:S.frozen,p,t}}
-function restore(){const s=S.snap;if(!s)return fail('되돌릴 게 없어요');S.hands[s.p]=[...s.hand];S.melds[s.t]=cloneMelds(s.melds);S.red3[s.t]=[...s.red3];S.pile=[...s.pile];S.frozen=s.frozen;S.phase=s.phase;return{ok:true}}
+function restore(){const s=S.snap;if(!s)return fail('되돌릴 게 없어요');flight=null;S.hands[s.p]=[...s.hand];S.melds[s.t]=cloneMelds(s.melds);S.red3[s.t]=[...s.red3];S.pile=[...s.pile];S.frozen=s.frozen;S.phase=s.phase;return{ok:true}}
 function pick(p,ids){const out=[];for(const id of ids){const c=S.hands[p].find(x=>x.id===id);if(!c)return null;out.push(c)}return out}
 function removeFromHand(p,cards){const ids=new Set(cards.map(c=>c.id));S.hands[p]=S.hands[p].filter(c=>!ids.has(c.id))}
 function validateNew(cards){
@@ -359,6 +416,8 @@ function doMeld(p,fn){
  const r=fn(t);if(!r.ok)return r;
  const g=guardAfter(p);
  if(!g.ok){S.hands[p]=before.h;S.melds[t]=before.m;return g}
+ const moved=before.h.find(c=>!S.hands[p].includes(c));
+ if(moved)queueFlight(p===0?`#hand [data-id="${moved.id}"]`:seatSelector(p),`.mg[data-t="${t}"] [data-id="${moved.id}"]`,moved);
  if(g.out)endHand(p,!S.initialDone[t]);
  return r;
 }
@@ -395,6 +454,7 @@ function drawStock(p){
  S.outPerm=null;
  let c=S.stock.pop(),reds=0;
  while(isRed3(c)){S.red3[T(p)].push(c);reds++;if(!S.stock.length){endHand(null);return{ok:true,ended:true,reds}}c=S.stock.pop()}
+ queueFlight('#stock',p===0?`#hand [data-id="${c.id}"]`:seatSelector(p),p===0?c:null);
  S.hands[p].push(c);S.phase='play';S.snap=snap(p);S.lastDrawn=c.id;
  return{ok:true,card:c,reds};
 }
@@ -405,6 +465,7 @@ function takePile(p,ids){
  const n=S.pile.length,t=T(p);
  removeFromHand(p,r.sel);
  const tc=r.t,rest=S.pile.slice(0,-1);
+ queueFlight('#pileStack',`.mg[data-t="${t}"] [data-id="${tc.id}"]`,tc);
  if(r.add)S.melds[t][tc.r].push(tc,...r.sel);else S.melds[t][tc.r]=[tc,...r.sel];
  rest.forEach(c=>{if(!isWild(c)&&c.r!=='3')S.known[p][c.r]=(S.known[p][c.r]||0)+1});
  S.hands[p].push(...rest);S.pile=[];S.frozen=false;layRed3(p,false);S.phase='play';
@@ -417,7 +478,9 @@ function discard(p,id){
  if(S.hands[p].length===1&&!hasCanasta(t))return fail('카나스타가 없으면 마지막 카드를 버리고 나갈 수 없어요');
  if(S.hands[p].length===1&&S.N===4&&S.outPerm!==true)return fail('파트너의 허락이 필요해요',S.outPerm===null);
  const wasInit=S.initialDone[t];
- const c=S.hands[p].splice(i,1)[0];S.pile.push(c);S.lastDiscard=c.id;
+ const c=S.hands[p][i];
+ queueFlight(p===0?`#hand [data-id="${id}"]`:seatSelector(p),`#pileStack [data-id="${id}"]`,c);
+ S.hands[p].splice(i,1);S.pile.push(c);S.lastDiscard=c.id;
  if(S.known[p][c.r]>0)S.known[p][c.r]--;
  S.discards.push({p,r:c.r});if(S.discards.length>20)S.discards.shift();
  if(isWild(c))S.frozen=true;
@@ -519,11 +582,18 @@ function aiDiscardCost(p,c,lv){
  if(h.length===1)return 0;
  if(lv===0)return Math.random()*100+(isWild(c)?150:0)-(c.r==='3'?40:0);
  let k=0;
- if(c.r==='3'){k-=60;if(lv>=3&&S.pile.length>=8)k-=40;return k}
+ if(c.r==='3'){
+  if(lv<3)return -60;
+  const urgent=S.pile.length>=5||hasCanasta(o)&&oppTeamHandMin(p)<=3;
+  return urgent?-90:8;
+ }
  if(isWild(c)){k+=120;}
  if(S.melds[t][c.r])k+=40;
  k+=(h.filter(x=>x.r===c.r).length-1)*14;
- if(S.melds[o][c.r])k+=(lv>=2?60:0);
+ if(S.melds[o][c.r]&&lv>=2&&!frozenFor(o)){
+  const count=S.melds[o][c.r].length;
+  k+=60+(lv>=3?(count===6?75:0)+Math.min(S.pile.length*4,40):0);
+ }
  if(lv>=2){
   const nx=(p+1)%S.N,kn=(S.known[nx]||{})[c.r]||0;
   k+=kn>=2?40:kn===1?15:0;
@@ -536,13 +606,14 @@ function aiDiscardCost(p,c,lv){
  return k;
 }
 async function aiTurn(p){
- const lv=S.level[p],t=T(p),slow=S.N===4?420:700;
+ const lv=S.level[p],t=T(p);
+ const pause=tempo.move+tempo.settle;
  let took=false;
- await wait(slow);
+ await wait(tempo.think);
  const tk=aiFindTake(p,lv);
  if(tk){const r=takePile(p,tk);if(r.ok){took=true;log(`${who(p)}가 버림 더미 ${r.n}장을 가져갔어요 (${r.rank})`,kind(p));sfx('take')}}
  if(!took){const r=drawStock(p);if(S.phase==='over')return;log(`${who(p)}가 스톡에서 뽑았어요`,kind(p));sfx('draw');if(r.reds){log(`${who(p)}가 빨간 3을 ${r.reds}장 공개했어요`,kind(p));sfx('red3')}}
- render();await wait(slow);
+ render();await wait(pause);
  if(S.phase!=='play')return;
  const cands=aiPlanMelds(p,lv);
  for(const c of cands){
@@ -550,14 +621,14 @@ async function aiTurn(p){
   const ids=c.cards.map(x=>x.id),cc=canastaCount(t);
   const r=await tryAct(p,()=>c.add?addTo(p,c.r,ids):meldNew(p,ids));
   if(S.phase==='over')return;
-  if(r.ok){log(`${who(p)}가 ${c.r} ${c.add?'멜드에 추가':'멜드'} (${c.cards.length}장)`,kind(p));sfx(canastaCount(t)>cc?'canasta':'meld');render();await wait(slow*.7)}
+  if(r.ok){log(`${who(p)}가 ${c.r} ${c.add?'멜드에 추가':'멜드'} (${c.cards.length}장)`,kind(p));sfx(canastaCount(t)>cc?'canasta':'meld');render();await wait(pause)}
  }
  if(lv>=2||(lv===1&&Math.random()<.5))for(const r of Object.keys(S.melds[t])){
   if(S.phase!=='play')return;
   const m=S.melds[t][r];
   if(m.length>=5&&m.length<7){
    const w=S.hands[p].filter(isWild).slice(0,7-m.length);
-   if(w.length&&m.length+w.length>=7){const rr=await tryAct(p,()=>addTo(p,r,w.map(x=>x.id)));if(S.phase==='over')return;if(rr.ok){log(`${who(p)}가 ${r} 카나스타를 완성했어요!`,kind(p));sfx('canasta');render();await wait(slow*.7)}}
+   if(w.length&&m.length+w.length>=7){const rr=await tryAct(p,()=>addTo(p,r,w.map(x=>x.id)));if(S.phase==='over')return;if(rr.ok){log(`${who(p)}가 ${r} 카나스타를 완성했어요!`,kind(p));sfx('canasta');render();await wait(pause)}}
   }
  }
  if(S.phase!=='play')return;
@@ -646,6 +717,7 @@ function render(){
  $('#sMe').textContent=S.score[0];$('#sAi').textContent=S.score[1];
  const live=t=>meldPts(t)+Object.values(S.melds[t]).reduce((s,a)=>s+(a.length>=7?(a.some(isWild)?300:500):0),0)+(meldCount(t)?(S.red3[t].length===4?800:S.red3[t].length*100):0);
  $('#lMe').textContent=live(0);$('#lAi').textContent=live(1);
+ playFlight();
  $('#target').textContent=`${S.target}점 먼저 달성`;
  $('#tbScore').innerHTML=`우리 ${S.score[0]} : ${S.score[1]} 상대<small>이번 판 ${live(0)} : ${live(1)}</small>`;
  $('#log').innerHTML=S.log.map(l=>`<div class="${l.k}">${l.m}</div>`).join('');$('#log').scrollTop=1e9;
@@ -673,7 +745,7 @@ let AIRUN=false;
 async function runAI(){
  if(AIRUN)return;AIRUN=true;
  try{
-  while(S.phase!=='over'&&S.turn!==0){const p=S.turn;await aiTurn(p);render();if(S.phase!=='over'&&S.turn===0){sfx('turn')}}
+  while(S.phase!=='over'&&S.turn!==0){const p=S.turn;await aiTurn(p);render();await wait(tempo.move+tempo.settle);if(S.phase!=='over'&&S.turn===0){sfx('turn')}}
  }catch(e){console.error(e);toast('AI 오류: '+e.message,true)}
  AIRUN=false;render();if(S.phase==='over')setTimeout(showResult,600);
 }
@@ -803,7 +875,9 @@ $('#bRulesClose').onclick=()=>$('#rulesOv').classList.remove('show');
 $('#bNew').onclick=()=>$('#startOv').classList.add('show');
 $('#bSound').onclick=()=>{MUTE=!MUTE;$('#bSound').textContent=MUTE?'소리 꺼짐':'소리 켜짐';if(!MUTE)sfx('yes')};
 $('#bStart').onclick=()=>{
+ if(AIRUN){toast('AI 턴이 끝나면 새 게임을 시작할 수 있어요');return}
  ac();$('#startOv').classList.remove('show');
+ tempo=TEMPOS[$('#tempoSel').value]||TEMPOS.normal;
  const N=+$('#modeSel').value;
  newGame({N,target:+$('#targetSel').value,lvPartner:+$('#lvPartner').value,lvOpp:+$('#lvOpp').value});
  sfx('deal');afterHuman();
