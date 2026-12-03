@@ -151,6 +151,7 @@ function validateNew(cards){
 }
 function validateAdd(meld,cards){
  const rank=meld.find(c=>!isWild(c)).r;
+ if(rank==='3')return fail('검은 3 묶음에는 카드를 추가할 수 없어요');
  if(cards.some(c=>!isWild(c)&&c.r!==rank))return fail('그 멜드와 숫자가 달라요');
  const nw=cards.filter(isWild).length;
  if(nw&&meld.length>=7)return fail('카나스타에는 와일드를 추가할 수 없어요');
@@ -177,7 +178,7 @@ function doMeld(p,fn){
  const r=fn(t);if(!r.ok)return r;
  const g=guardAfter(p);
  if(!g.ok){S.hands[p]=before.h;S.melds[t]=before.m;return g}
- const moved=before.h.find(c=>!S.hands[p].includes(c));
+ const moved=before.h.find(c=>c.r===r.rank&&!S.hands[p].includes(c))||before.h.find(c=>!S.hands[p].includes(c));
  if(moved)queueFlight(p===0?`#hand [data-id="${moved.id}"]`:seatSelector(p),`.mg[data-t="${t}"][data-rank="${r.rank}"] .meld-face`,moved);
  if(g.out)endHand(p,!S.initialDone[t]);
  return r;
@@ -187,6 +188,50 @@ function meldNew(p,ids){return doMeld(p,t=>{
  const v=validateNew(cards);if(!v.ok)return v;
  if(S.melds[t][v.rank])return fail('이미 그 숫자 멜드가 있어요. 멜드에 추가하세요');
  removeFromHand(p,cards);S.melds[t][v.rank]=cards;return{ok:true,rank:v.rank,n:cards.length};
+})}
+function meldSelection(p,ids){return doMeld(p,t=>{
+ const cards=pick(p,ids);
+ if(!cards||!cards.length||new Set(ids).size!==ids.length)return fail('선택이 잘못됐어요');
+ const groups=new Map(),wild=cards.filter(isWild);
+ for(const c of cards){
+  if(isWild(c))continue;
+  if(!groups.has(c.r))groups.set(c.r,[]);
+  groups.get(c.r).push(c);
+ }
+ if(!groups.size)return fail('와일드만 붙이려면 대상 멜드를 선택하세요');
+ const black=groups.get('3');
+ if(black&&(black.length<3||black.some(isRed3)||S.hands[p].length-cards.length>1)){
+  return fail('검은 3은 나가는 턴에만 3장 또는 4장을 묶어 낼 수 있어요');
+ }
+ const entries=[...groups].filter(([rank])=>rank!=='3');
+ const options=entries.map(([rank,natural])=>{
+  const existing=S.melds[t][rank];
+  return Array.from({length:Math.min(3,wild.length)+1},(_,count)=>count).filter(count=>{
+   const added=[...natural,...wild.slice(0,count)];
+   return (existing?validateAdd(existing,added):validateNew(added)).ok;
+  });
+ });
+ const allocation=[];
+ function distribute(index,left){
+  if(index===entries.length)return left===0;
+  for(const count of options[index]){
+   if(count>left)break;
+   allocation[index]=count;
+   if(distribute(index+1,left-count))return true;
+  }
+  return false;
+ }
+ if(!distribute(0,wild.length))return fail('선택한 카드를 유효한 멜드로 나눌 수 없어요');
+ const first=cards.find(c=>!isWild(c));
+ let offset=0;
+ for(const [i,[rank,natural]] of entries.entries()){
+  const added=[...natural,...wild.slice(offset,offset+allocation[i])];
+  S.melds[t][rank]=[...(S.melds[t][rank]||[]),...added];
+  offset+=allocation[i];
+ }
+ if(black)S.melds[t]['3']=black;
+ removeFromHand(p,cards);
+ return{ok:true,rank:first.r,ranks:[...groups.keys()],n:cards.length};
 })}
 function addTo(p,rank,ids){return doMeld(p,t=>{
  const cards=pick(p,ids);if(!cards||!cards.length)return fail('추가할 카드를 먼저 선택하세요');
@@ -561,11 +606,11 @@ async function hMeld(rank){
  let fn;
  if(rank)fn=()=>addTo(0,rank,ids);
  else if(nat.length&&S.melds[0][nat[0].r]&&new Set(nat.map(c=>c.r)).size===1)fn=()=>addTo(0,nat[0].r,ids);
- else fn=()=>meldNew(0,ids);
+ else fn=()=>meldSelection(0,ids);
  const cc=canastaCount(0);
  const r=await tryAct(0,fn);
  if(!r.ok)return fail2(r);
- log(`${r.rank} 멜드 (${r.n}장)`,'me');sfx(canastaCount(0)>cc?'canasta':'meld');S.sel.clear();afterHuman();
+ log(`${(r.ranks||[r.rank]).join(' · ')} 멜드 (${r.n}장)`,'me');sfx(canastaCount(0)>cc?'canasta':'meld');S.sel.clear();afterHuman();
 }
 async function hDiscard(id){
  id=id||[...S.sel][0];const c=S.hands[0].find(x=>x.id===id);
@@ -689,7 +734,7 @@ $('#bStart').onclick=()=>{
  sfx('deal');afterHuman();
 };
 window.addEventListener('resize',()=>{if(S.hands&&S.hands.length)render()});
-window.__C={get S(){return S},newGame,newHand,aiTurn,render,showResult,FAST,drawStock,takePile,discard,meldNew,addTo,aiPermit,LV,
+window.__C={get S(){return S},meldSelection,newGame,newHand,aiTurn,render,showResult,FAST,drawStock,takePile,discard,meldNew,addTo,aiPermit,LV,
  total:()=>S.stock.length+S.pile.length+S.hands.reduce((s,h)=>s+h.length,0)+S.red3[0].length+S.red3[1].length+Object.values(S.melds[0]).flat().length+Object.values(S.melds[1]).flat().length};
 S.hands=[[],[],[],[]];S.melds=[{},{}];S.red3=[[],[]];S.stock=[];S.pile=[];S.initialDone=[false,false];S.startScore=[0,0];S.level=[1,1,1,1];
 render();
