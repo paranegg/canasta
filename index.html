@@ -230,6 +230,26 @@ button:focus-visible,select:focus-visible{outline:3px solid #f6d17d;outline-offs
  #mid{padding-block:0}
  .meld-lane .row-label{padding:3px 0}
 }
+
+/* Keep opponents legible while reserving the card-sized controls for the player. */
+#topSeat .seat,.sideSeat .seat{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:5px;padding:4px;border-radius:6px}
+#topSeat .backs,.sideSeat .vbacks{display:flex;flex-direction:row;align-items:center;padding:0 0 0 14px}
+#topSeat .backs .back,.sideSeat .vbacks .back{width:24px;height:33px;border-width:1px;border-radius:4px;margin:0 0 0 -14px}
+#topSeat .row-label .lv,.sideSeat .row-label .lv{display:none}
+#topSeat .row-label,.sideSeat .row-label{justify-content:center;gap:3px}
+#topSeat .row-label b,.sideSeat .row-label b{white-space:nowrap}
+#handWrap{position:relative}
+#handLabel{position:absolute;top:0;left:14px;color:#dfece2;font-size:12px;font-weight:700;pointer-events:none}
+@media (min-width:680px) and (min-aspect-ratio:11/10){
+ .sideSeat{width:clamp(54px,7vw,96px)}
+ #topSeat .seat{flex-direction:row;gap:8px}
+ #topSeat .backs .back,.sideSeat .vbacks .back{width:28px;height:37px}
+}
+@media (min-width:720px) and (min-aspect-ratio:11/10) and (min-height:600px){
+ #handWrap{--hand-cw:clamp(88px,min(10.7vw,15vh),126px);padding-top:28px;height:calc(var(--hand-cw)*1.4 + 37px)}
+ #handLabel{left:18px;font-size:14px}
+}
+@media (max-height:540px){#handLabel{top:2px;font-size:11px}}
 </style>
 </head>
 <body>
@@ -257,7 +277,7 @@ button:focus-visible,select:focus-visible{outline:3px solid #f6d17d;outline-offs
    <div class="sideSeat" id="rightSeat"></div>
   </div>
   <div id="hint"></div>
-  <div id="handWrap"><div id="hand"></div></div>
+  <div id="handWrap"><div id="handLabel"></div><div id="hand" aria-labelledby="handLabel"></div></div>
   <div id="actions">
    <button id="bDraw">스톡에서 뽑기</button>
    <button id="bTake">버림 더미 가져가기</button>
@@ -746,13 +766,14 @@ function seatHTML(p,vertical){
  if(p>=S.N)return '';
  const act=S.turn===p&&S.phase!=='over'?' active':'';
  const head=`<div class="row-label"><b>${who(p)}</b><span class="chip lv">${LV[S.level[p]]}</span><span class="chip">${S.hands[p].length}장</span></div>`;
- return `<div class="seat${act}">${head}<div class="${vertical?'vbacks':'backs'}">${backs(S.hands[p].length,'mini')}</div></div>`;
+ return `<div class="seat${act}">${head}<div class="${vertical?'vbacks':'backs'}">${backs(Math.min(S.hands[p].length,4),'mini')}</div></div>`;
 }
 function render(){
  if(FAST.on)return;
  S.sel=new Set([...S.sel].filter(id=>S.hands[0].some(c=>c.id===id)));
  const handBefore=flight?new Map(Array.from(document.querySelectorAll('#hand .card'),el=>[el.dataset.id,el.getBoundingClientRect().left])):null;
  const N=S.N,hand=sortHand(S.hands[0]);
+ $('#handLabel').textContent='내 손패 · '+hand.length+'장';
  $('#hand').innerHTML=hand.map((c,i)=>cardHTML(c,S.sel.has(c.id)?'sel':'',`data-hand="1" style="--i:${i};--fan:${Math.max(-4,Math.min(4,(i-(hand.length-1)/2)*.66))}deg"`)).join('');
  const wrapW=$('#handWrap').clientWidth-40,cwR=($('#hand .card')&&$('#hand .card').offsetWidth)||74,n=hand.length;
  const m=n>1?Math.min(8,(wrapW-n*cwR)/(n-1)):0;
