@@ -83,7 +83,16 @@
   </div>
   <div class="ts-links"><button class="link" id="bRules2">규칙 보기</button><button class="link" id="bBack" hidden>게임으로 돌아가기</button></div>
  </div>
- <section class="ts-settings" aria-labelledby="setLbl">
+ <div class="ts-side" id="titleSide">
+ <section class="ts-online" aria-labelledby="onLbl">
+  <h2 id="onLbl">친구와 온라인으로</h2>
+  <p class="ts-note">방을 만들어 코드를 보내면 친구가 휴대폰이나 컴퓨터에서 바로 들어와요. 빈자리는 AI가 맡아요.</p>
+  <div class="field"><label for="netName">내 이름</label><input id="netName" maxlength="10" autocomplete="nickname" placeholder="10자 이내"></div>
+  <div class="field"><label for="netCode">방 코드</label><div class="join"><input id="netCode" inputmode="numeric" maxlength="8" placeholder="8자리 숫자" autocomplete="off"><button class="sec" id="bJoin">입장</button></div></div>
+  <button class="sec wide" id="bHost">방 만들기</button>
+  <p class="net-msg" id="netMsg" role="status" aria-live="polite"></p>
+ </section>
+ <section class="ts-settings" id="setSection" aria-labelledby="setLbl">
   <h2 id="setLbl">게임 설정</h2>
   <div class="opts">
    <div class="field"><label for="modeSel">모드</label><select id="modeSel"><option value="4" selected>4인 팀전 (파트너와 한 팀)</option><option value="2">2인 대전 (1 대 1)</option></select></div>
@@ -99,6 +108,19 @@
    <dt>전문가</dt><dd>상대 종반 대응, 더미 얼리기와 막기, 신중한 나가기 허락</dd>
   </dl>
  </section>
+ </div>
+</div></div>
+
+<div class="overlay" id="lobbyOv"><div class="title-screen lobby" role="dialog" aria-modal="true" aria-labelledby="lbTitle">
+ <div class="ts-intro">
+  <p class="ts-eyebrow">ONLINE ROOM</p>
+  <h1 class="title" id="lbTitle"><small>방 코드</small><span id="lbCode"></span></h1>
+  <p class="ts-tag" id="lbSub"></p>
+  <div class="invite"><input id="lbLink" readonly aria-label="초대 링크"><button class="sec" id="lbCopy">링크 복사</button></div>
+  <ol class="seats" id="lbSeats" aria-label="자리"></ol>
+  <div class="ts-actions"><button id="lbStart">게임 시작</button><button class="sec" id="lbLeave">방 나가기</button></div>
+ </div>
+ <div class="ts-side" id="lbSide"></div>
 </div></div>
 
 <div class="overlay" id="rulesOv"><div class="modal">
@@ -120,6 +142,7 @@
 <div class="overlay" id="resultOv"><div class="modal" id="resultBox"></div></div>
 
 <script src="./audio-data.js"></script>
+<script src="./vendor/peerjs.min.js"></script>
 <script src="./game.js"></script>
 <script src="./fx.js"></script>
 <script src="./pwa.js"></script>
