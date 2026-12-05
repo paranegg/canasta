@@ -113,7 +113,7 @@ function animateNumber(td,start,end,signed,delay,dur){
 }
 function countUp(){
  if(reduce())return;
- const rows=$$('#resultBox tr');let totals=null;
+ const rows=$$('#resultBox .breakdown tr');let totals=null;
  rows.forEach(tr=>{if((tr.children[0]&&tr.children[0].textContent||'').includes('이번 판 합계'))totals=[...tr.children].slice(1).map(td=>parseInt(td.textContent.replace(/[+,]/g,''),10))});
  rows.forEach((tr,ri)=>{
   const label=(tr.children[0]&&tr.children[0].textContent)||'';

@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="카나스타">
 <link rel="apple-touch-icon" sizes="180x180" href="./canasta-touch-icon.png">
@@ -29,9 +29,9 @@
      <div class="melds" id="oppMelds"></div>
     </section>
     <div id="mid">
-     <div class="pilebox" id="stockBox"><div class="stack clickable" id="stock"></div><div class="cap" id="stockCap"></div></div>
+     <div class="pilebox" id="stockBox"><div class="stack clickable" id="stock" role="button" tabindex="0" aria-label="스톡에서 한 장 뽑기"></div><div class="cap" id="stockCap"></div></div>
      <div id="status"><div class="turn" id="turnTxt"></div><div class="sub" id="subTxt"></div><div class="sub" id="lastPileTake" aria-live="polite"></div></div>
-     <div class="pilebox" id="pileBox"><div id="pile"><div class="stack clickable" id="pileStack"></div></div><div class="cap" id="pileCap"></div></div>
+     <div class="pilebox" id="pileBox"><div id="pile"><div class="stack clickable" id="pileStack" role="button" tabindex="0" aria-label="버림 더미 가져가기"></div></div><div class="cap" id="pileCap"></div></div>
     </div>
     <section class="meld-lane" id="ourLane" aria-labelledby="myMeldLbl">
      <div class="row-label"><b id="myMeldLbl">우리 팀 멜드</b><span id="myRed"></span><span class="chip" id="initInfo"></span></div>
@@ -69,19 +69,36 @@
  <div id="drawerBg"></div>
 </div>
 <div id="ghost" style="display:none"></div>
-<div id="toast"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 
-<div class="overlay show" id="startOv"><div class="modal">
- <h1 class="title">카나스타</h1>
- <div class="opts">
-  <div class="field"><label for="modeSel">모드</label><select id="modeSel"><option value="4" selected>4인 팀전 (나+파트너 AI vs AI 2명)</option><option value="2">2인 대전 (나 vs AI)</option></select></div>
-  <div class="field"><label for="lvPartner">파트너 AI 레벨</label><select id="lvPartner"><option value="0">쉬움</option><option value="1">보통</option><option value="2" selected>어려움</option><option value="3">전문가</option></select></div>
-  <div class="field"><label for="lvOpp">상대 AI 레벨</label><select id="lvOpp"><option value="0">쉬움</option><option value="1">보통</option><option value="2" selected>어려움</option><option value="3">전문가</option></select></div>
-  <div class="field"><label for="tempoSel">카드 진행 속도</label><select id="tempoSel"><option value="slow">여유롭게</option><option value="normal" selected>보통</option><option value="quick">빠르게</option></select></div>
-  <div class="field"><label for="targetSel">목표 점수</label><select id="targetSel"><option value="1500">1,500점 (짧게)</option><option value="3000">3,000점</option><option value="5000" selected>5,000점 (정식)</option></select></div>
+<div class="overlay show" id="startOv"><div class="title-screen" role="dialog" aria-modal="true" aria-labelledby="tsTitle">
+ <div class="ts-intro">
+  <div class="ts-fan" id="tsFan" aria-hidden="true"></div>
+  <p class="ts-eyebrow">CANASTA</p>
+  <h1 class="title" id="tsTitle">카나스타</h1>
+  <p class="ts-tag">같은 숫자를 일곱 장 모아 카나스타를 만드는 팀전 카드 게임</p>
+  <div class="ts-actions">
+   <button id="bResume" hidden><span>이어하기</span><small id="resumeInfo"></small></button>
+   <button id="bStart">새 게임 시작</button>
+  </div>
+  <div class="ts-links"><button class="link" id="bRules2">규칙 보기</button><button class="link" id="bBack" hidden>게임으로 돌아가기</button></div>
  </div>
- <div class="lvdesc"><b>쉬움</b> 규칙만 지키는 초보 / <b>보통</b> 기본 전략 / <b>어려움</b> 버린 카드를 기억하고 안전하게 버림, 파트너와 협력 / <b>전문가</b> 어려움 + 상대 종반 대응, 더미 얼리기·막기, 신중한 나가기 허락</div>
- <div class="btns"><button id="bStart">게임 시작</button><button class="sec" id="bRules2">규칙 보기</button></div>
+ <section class="ts-settings" aria-labelledby="setLbl">
+  <h2 id="setLbl">게임 설정</h2>
+  <div class="opts">
+   <div class="field"><label for="modeSel">모드</label><select id="modeSel"><option value="4" selected>4인 팀전 (파트너와 한 팀)</option><option value="2">2인 대전 (1 대 1)</option></select></div>
+   <div class="field"><label for="lvPartner">파트너 AI</label><select id="lvPartner"><option value="0">쉬움</option><option value="1">보통</option><option value="2" selected>어려움</option><option value="3">전문가</option></select></div>
+   <div class="field"><label for="lvOpp">상대 AI</label><select id="lvOpp"><option value="0">쉬움</option><option value="1">보통</option><option value="2" selected>어려움</option><option value="3">전문가</option></select></div>
+   <div class="field"><label for="tempoSel">카드 진행 속도</label><select id="tempoSel"><option value="slow">여유롭게</option><option value="normal" selected>보통</option><option value="quick">빠르게</option></select></div>
+   <div class="field"><label for="targetSel">목표 점수</label><select id="targetSel"><option value="1500">1,500점 (짧게)</option><option value="3000">3,000점</option><option value="5000" selected>5,000점 (정식)</option></select></div>
+  </div>
+  <dl class="lvdesc">
+   <dt>쉬움</dt><dd>규칙만 지키는 초보</dd>
+   <dt>보통</dt><dd>기본 전략</dd>
+   <dt>어려움</dt><dd>버린 카드를 기억하고 안전하게 버림, 파트너와 협력</dd>
+   <dt>전문가</dt><dd>상대 종반 대응, 더미 얼리기와 막기, 신중한 나가기 허락</dd>
+  </dl>
+ </section>
 </div></div>
 
 <div class="overlay" id="rulesOv"><div class="modal">
