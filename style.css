@@ -299,9 +299,9 @@ body.d-hand #pileBox.dz-over{outline-style:solid;background:#e8c78238}
 }
 
 /* ===== Title screen: full-screen felt, dealt card fan, settings as a plain list ===== */
-#startOv{background:#0f362d;backdrop-filter:none;overflow:auto;align-items:stretch;justify-content:center;
+#startOv,#lobbyOv{background:#0f362d;backdrop-filter:none;overflow:auto;align-items:stretch;justify-content:center;
  background-image:var(--noise,none);background-blend-mode:soft-light}
-html[data-table] #startOv{background-color:var(--bg)}
+html[data-table] #startOv,html[data-table] #lobbyOv{background-color:var(--bg)}
 .title-screen{width:min(100%,1080px);margin:auto;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:clamp(24px,6vw,88px);align-items:center;
  padding:calc(28px + env(safe-area-inset-top)) clamp(20px,5vw,56px) calc(28px + env(safe-area-inset-bottom))}
 .ts-intro{display:flex;flex-direction:column;align-items:flex-start}
@@ -310,7 +310,7 @@ html[data-table] #startOv{background-color:var(--bg)}
  transform-origin:50% 135%;transform:rotate(var(--r));z-index:var(--z)}
 .ts-card .card{box-shadow:0 10px 22px #0008,0 0 0 1px #e7e0ca}
 .ts-eyebrow{font:700 12px/1 system-ui,sans-serif;letter-spacing:.42em;color:#b9d3c4;margin-bottom:8px}
-#startOv .title{font:700 clamp(44px,8vw,76px)/1 Georgia,"Apple SD Gothic Neo",serif;letter-spacing:.02em;color:#f5e9ca;text-align:left;text-shadow:0 3px 0 #0a2a22}
+#startOv .title,#lobbyOv .title{font:700 clamp(44px,8vw,76px)/1 Georgia,"Apple SD Gothic Neo",serif;letter-spacing:.02em;color:#f5e9ca;text-align:left;text-shadow:0 3px 0 #0a2a22}
 .ts-tag{margin:12px 0 26px;font-size:15px;line-height:1.55;color:#d3e5d9;max-width:34ch}
 .ts-actions{display:grid;gap:10px;width:min(100%,340px)}
 .ts-actions button{min-height:54px;font-size:17px;border-radius:6px;border:1px solid #dbc995;background:#e6c681;color:#242317;box-shadow:0 3px 0 #8d7536;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
@@ -322,10 +322,10 @@ button.link{background:none;border:0;box-shadow:none;color:#e6d7ad;font-weight:6
 button.link:hover:not(:disabled){transform:none;color:#fff3cf;filter:none}
 .ts-settings{border-top:2px solid #dfc080;padding-top:12px}
 .ts-settings h2{font-size:14px;letter-spacing:.06em;color:#f4f0de;margin-bottom:4px}
-#startOv .opts{display:block;margin:0;max-width:none}
-#startOv .field{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid #b5d1bd33}
-#startOv .field label{color:#d3e5d9;font-size:14px}
-#startOv select{width:100%;min-height:44px;background:#0b2a22;color:#fff;border:1px solid #b5d1bd66;border-radius:6px;padding:6px 10px;font-size:14px}
+.title-screen .opts{display:block;margin:0;max-width:none}
+.title-screen .field{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid #b5d1bd33}
+.title-screen .field label{color:#d3e5d9;font-size:14px}
+.title-screen select{width:100%;min-height:44px;background:#0b2a22;color:#fff;border:1px solid #b5d1bd66;border-radius:6px;padding:6px 10px;font-size:14px}
 .lvdesc{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:14px 0 0;max-width:none;font-size:12.5px;line-height:1.5;color:#a9c4b6}
 .lvdesc dt{color:#e8dcb8;font-weight:700}
 @media(prefers-reduced-motion:no-preference){
@@ -338,7 +338,7 @@ button.link:hover:not(:disabled){transform:none;color:#fff3cf;filter:none}
 @media(max-width:760px),(max-aspect-ratio:1/1){
  .title-screen{grid-template-columns:1fr;gap:26px;align-items:start;max-width:560px}
  .ts-intro{align-items:center;text-align:center}
- #startOv .title{text-align:center}
+ #startOv .title,#lobbyOv .title{text-align:center}
  .ts-tag{margin-bottom:20px}
  .ts-fan{max-width:300px;height:clamp(130px,22vh,180px)}
  .ts-card{--cw:clamp(70px,20vw,100px)}
@@ -380,3 +380,35 @@ button.link:hover:not(:disabled){transform:none;color:#fff3cf;filter:none}
 @media(max-width:600px){.pips{gap:1px}.pips i{width:5px;height:5px}}
 #stockCap{white-space:nowrap}
 @media(max-width:600px){#subTxt{display:none}#pileCap b.take-ok{font-size:11px}}
+
+/* ===== Online play: title section and room lobby ===== */
+.ts-side{display:grid;gap:26px;align-content:start}
+.ts-online{border-top:2px solid #dfc080;padding-top:12px}
+.ts-online h2{font-size:14px;letter-spacing:.06em;color:#f4f0de;margin-bottom:4px}
+.ts-note{font-size:13px;line-height:1.5;color:#a9c4b6;margin:2px 0 6px}
+.title-screen input{font:inherit;font-size:15px;width:100%;min-width:0;min-height:44px;background:#0b2a22;color:#fff;border:1px solid #b5d1bd66;border-radius:6px;padding:6px 10px;user-select:text;-webkit-user-select:text}
+.title-screen input:focus-visible{outline:3px solid #f6d17d;outline-offset:2px}
+.join{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.title-screen button.sec{background:transparent;color:#f4f3e9;border:1px solid #b5d1bd88;box-shadow:none;border-radius:6px;min-height:44px}
+.title-screen button.sec:hover:not(:disabled){background:#ffffff12}
+button.wide{width:100%;margin-top:12px}
+.net-msg{min-height:1.4em;margin-top:8px;font-size:13px;color:#ffe2a7}
+.lobby .title{display:flex;flex-direction:column;gap:6px}
+.lobby .title small{font:600 14px/1 system-ui,sans-serif;letter-spacing:.08em;color:#b9d3c4}
+#lbCode{font-variant-numeric:tabular-nums;letter-spacing:.06em}
+.invite{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;width:min(100%,420px);margin-bottom:22px}
+.invite input{color:#cfe3d5;font-size:13px}
+.seats{list-style:none;width:min(100%,420px);margin:0 0 22px;border-top:1px solid #b5d1bd55}
+.seats li{display:grid;grid-template-columns:4.2em minmax(0,1fr) auto;align-items:center;gap:6px 12px;padding:10px 0;border-bottom:1px solid #b5d1bd33;min-height:56px}
+.seats li.me .seat-name{color:#f6d17d}
+.seat-role{font-size:13px;color:#a9c4b6}
+.seat-name{font-weight:700;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seat-tag{font-size:12px;color:#cfe3d5;justify-self:end}
+.seats .seat-move{grid-column:2/-1;justify-self:start;padding:6px 12px;font-size:13px}
+.lobby .ts-side[hidden]{display:none}
+.wait-note{color:#cfe3d5;font-size:14px;text-align:center}
+@media(max-width:760px),(max-aspect-ratio:1/1){
+ .lobby .title{align-items:center}
+ .invite,.seats{margin-inline:auto}
+}
+.seats li{text-align:left}
