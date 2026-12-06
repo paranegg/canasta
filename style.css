@@ -412,3 +412,10 @@ button.wide{width:100%;margin-top:12px}
  .invite,.seats{margin-inline:auto}
 }
 .seats li{text-align:left}
+
+/* iPad / iPhone home-screen app: fill the whole screen, including under the status bar.
+   100dvh there leaves out the status bar, which pushed the table up and left a strip below. */
+#app{position:fixed;inset:0;height:auto}
+#table::before{inset:calc(7px + env(safe-area-inset-top)) calc(7px + env(safe-area-inset-right)) calc(7px + env(safe-area-inset-bottom)) calc(7px + env(safe-area-inset-left))}
+html,body{background:#123e34}
+html[data-table],html[data-table] body{background:var(--bg)}

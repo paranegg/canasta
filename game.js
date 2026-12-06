@@ -71,6 +71,10 @@ const SEEN=new Set();
 function log(m,k='sys'){S.log.push({m,k});if(S.log.length>120)S.log.shift();}
 const who=p=>S.names?S.names[p]:p===0?'나':S.N===2?'AI':p===2?'파트너':p===1?'상대 A':'상대 B';
 // Seats played by a person: seat 0 always, others only in online games.
+// Name + subject particle: 샤오란이, 레오가, AI 1이.
+const ga=n=>{n=String(n);if(n==='나')return '내가';const c=n.charCodeAt(n.length-1);
+ const batchim=c>=0xAC00&&c<=0xD7A3?(c-0xAC00)%28!==0:/[013678]$/.test(n)?true:/[A-Za-z]$/.test(n)?/[LMNlmn]$/.test(n):false;
+ return n+(batchim?'이':'가')};
 const isHuman=p=>p===0||!!(S.humans&&S.humans[p]);
 const kind=p=>p===0?'me':(S.N===4&&p===2)?'pt':'ai';
 function newGame(cfg){
@@ -316,7 +320,7 @@ function endHand(outP,concealed){
  res.forEach((r,t)=>S.score[t]+=r.total);
  (S.hist||(S.hist=[])).push([res[0].total,res[1].total]);
  S.result={res,out:outP,concealed};S.phase='over';S.snap=null;
- log(outP===null?'스톡이 바닥나 판이 끝났어요.':`${who(outP)}가 나갔어요!`,outP===null?'sys':kind(outP));
+ log(outP===null?'스톡이 바닥나 판이 끝났어요.':`${ga(who(outP))} 나갔어요!`,outP===null?'sys':kind(outP));
 }
 
 /* ---------- permission to go out ---------- */
@@ -336,12 +340,12 @@ function askPartner(p){
  return new Promise(res=>{
   const q=(p+2)%4;
   if(S.outPerm===false)return res(false);
-  const done=ok=>{S.outPerm=ok;log(ok?`${who(q)}가 나가기를 허락했어요.`:`${who(q)}가 나가기를 거절했어요.`,kind(q));sfx(ok?'yes':'no');render();res(ok)};
+  const done=ok=>{S.outPerm=ok;log(ok?`${ga(who(q))} 나가기를 허락했어요.`:`${ga(who(q))} 나가기를 거절했어요.`,kind(q));sfx(ok?'yes':'no');render();res(ok)};
   log(`${who(p)}: "나가도 될까요?"`,kind(p));sfx('ask');
   if(q!==0&&isHuman(q)&&NET.role==='host'){
-   NET.ask(q,`${who(p)}가 카나스타를 완성하고 나가려고 해요. 허락할까요?`).then(ok=>done(ok===null?aiPermit(q):ok));
+   NET.ask(q,`${ga(who(p))} 카나스타를 완성하고 나가려고 해요. 허락할까요?`).then(ok=>done(ok===null?aiPermit(q):ok));
   }else if(q===0&&!S.sim){
-   $('#askTxt').textContent=`${who(p)}가 카나스타를 완성하고 나가려고 해요. 허락할까요? (내 손패 ${S.hands[0].length}장, 남은 카드 ${sum(S.hands[0])}점)`;
+   $('#askTxt').textContent=`${ga(who(p))} 카나스타를 완성하고 나가려고 해요. 허락할까요? (내 손패 ${S.hands[0].length}장, 남은 카드 ${sum(S.hands[0])}점)`;
    $('#askOv').classList.add('show');
    $('#askYes').onclick=()=>{$('#askOv').classList.remove('show');done(true)};
    $('#askNo').onclick=()=>{$('#askOv').classList.remove('show');done(false)};
@@ -431,7 +435,7 @@ async function aiTurn(p){
  await wait(tempo.think);
  const tk=aiFindTake(p,lv);
  if(tk){const r=takePile(p,tk);if(r.ok){took=true;log(`${who(p)} · 맨 위 ${cname(r.card)}로 ${r.rank} 멜드, 더미 ${r.n}장 가져감`,kind(p));note(`더미 ${r.n}장`);sfx('take')}}
- if(!took){const r=drawStock(p);if(S.phase==='over')return;log(`${who(p)}가 스톡에서 뽑았어요`,kind(p));note('스톡');sfx('draw');if(r.reds){log(`${who(p)}가 빨간 3을 ${r.reds}장 공개했어요`,kind(p));sfx('red3')}}
+ if(!took){const r=drawStock(p);if(S.phase==='over')return;log(`${ga(who(p))} 스톡에서 뽑았어요`,kind(p));note('스톡');sfx('draw');if(r.reds){log(`${ga(who(p))} 빨간 3을 ${r.reds}장 공개했어요`,kind(p));sfx('red3')}}
  render();await wait(pause);
  if(S.phase!=='play')return;
  const cands=aiPlanMelds(p,lv);
@@ -440,19 +444,19 @@ async function aiTurn(p){
   const ids=c.cards.map(x=>x.id),cc=canastaCount(t);
   const r=await tryAct(p,()=>c.add?addTo(p,c.r,ids):meldNew(p,ids));
   if(S.phase==='over')return;
-  if(r.ok){log(`${who(p)}가 ${c.r} ${c.add?'멜드에 추가':'멜드'} (${c.cards.length}장)`,kind(p));note(c.add?`${c.r}에 ${c.cards.length}장 붙임`:`${c.r} 멜드`);sfx(canastaCount(t)>cc?'canasta':'meld');render();await wait(pause)}
+  if(r.ok){log(`${ga(who(p))} ${c.r} ${c.add?'멜드에 추가':'멜드'} (${c.cards.length}장)`,kind(p));note(c.add?`${c.r}에 ${c.cards.length}장 붙임`:`${c.r} 멜드`);sfx(canastaCount(t)>cc?'canasta':'meld');render();await wait(pause)}
  }
  if(lv>=2||(lv===1&&Math.random()<.5))for(const r of Object.keys(S.melds[t])){
   if(S.phase!=='play')return;
   const m=S.melds[t][r];
   if(m.length>=5&&m.length<7){
    const w=S.hands[p].filter(isWild).slice(0,7-m.length);
-   if(w.length&&m.length+w.length>=7){const rr=await tryAct(p,()=>addTo(p,r,w.map(x=>x.id)));if(S.phase==='over')return;if(rr.ok){log(`${who(p)}가 ${r} 카나스타를 완성했어요!`,kind(p));note(`${r} 카나스타`);sfx('canasta');render();await wait(pause)}}
+   if(w.length&&m.length+w.length>=7){const rr=await tryAct(p,()=>addTo(p,r,w.map(x=>x.id)));if(S.phase==='over')return;if(rr.ok){log(`${ga(who(p))} ${r} 카나스타를 완성했어요!`,kind(p));note(`${r} 카나스타`);sfx('canasta');render();await wait(pause)}}
   }
  }
  if(S.phase!=='play')return;
  if(!S.initialDone[t]&&meldCount(t)>0&&meldPts(t)<minInitial(t)){
-  restore();log(`${who(p)}가 되돌렸어요`,kind(p));
+  restore();log(`${ga(who(p))} 되돌렸어요`,kind(p));
   if(S.phase==='draw'){drawStock(p);if(S.phase==='over')return}
  }
  if(S.phase!=='play')return;
@@ -467,7 +471,7 @@ async function aiTurn(p){
   }
   if(!r||!r.ok)return;
  }
- log(`${who(p)}가 ${cname(r.card)}을(를) 버렸어요`,kind(p));note(`${cname(r.card)} 버림`);sfx('discard');
+ log(`${ga(who(p))} ${cname(r.card)}을(를) 버렸어요`,kind(p));note(`${cname(r.card)} 버림`);sfx('discard');
 }
 
 /* ---------- rendering ---------- */
@@ -578,7 +582,7 @@ function render(){
  $('#oppInitInfo').textContent=S.initialDone[1]?'':'첫 멜드 '+minInitial(1)+'점';
  let hint='';
  if(over)hint='';
- else if(!mine)hint=`${who(S.turn)}가 생각 중이에요...`;
+ else if(!mine)hint=`${ga(who(S.turn))} 생각 중이에요...`;
  else if(S.phase==='draw')hint='스톡을 뽑거나 버림 더미를 가져가세요. (끌어서 손패 쪽에 놓아도 돼요)';
  else hint='카드를 끌어 내 멜드에 놓거나 [멜드] / 카드 1장을 버림 더미에 끌어놓거나 [버리기]로 턴 종료.';
  $('#hint').textContent=hint;
@@ -639,7 +643,7 @@ function showResult(){
  const R=S.result,ended=S.score.some(s=>s>=S.target);
  const row=(l,f)=>`<tr><td>${l}</td><td>${f(R.res[0])}</td><td>${f(R.res[1])}</td></tr>`;
  const sg=n=>(n>0?'+':'')+n;
- let title=R.out===null?'스톡 소진':R.out===0?'내가 나갔어요!':`${who(R.out)}가 나갔어요!`,extra='';
+ let title=R.out===null?'스톡 소진':R.out===0?'내가 나갔어요!':`${ga(who(R.out))} 나갔어요!`,extra='';
  if(ended){const w=S.score[0]===S.score[1]?'무승부':S.score[0]>S.score[1]?'승리! 축하해요':'상대 팀 승리';title=`게임 종료 - ${w}`;extra=`<p style="text-align:center;font-size:18px;color:var(--gold)">최종 ${S.score[0]} : ${S.score[1]}</p>`;sfx(S.score[0]>=S.score[1]?'win':'lose')}
  const us=N4name(0),them=N4name(1),d0=R.res[0].total,d1=R.res[1].total;
  const fmt=n=>n.toLocaleString('ko-KR'),gap=S.target-Math.max(...S.score);
@@ -688,7 +692,7 @@ async function humanAct(p,a){
  if(a.k==='draw'){
   const r=drawStock(p);if(!r.ok)return r;
   if(!r.ended){
-   log(me?`스톡에서 ${cname(r.card)} 뽑음`+(r.reds?` (빨간 3 ${r.reds}장 자동 공개)`:''):`${who(p)}가 스톡에서 뽑았어요`+(r.reds?` (빨간 3 ${r.reds}장 공개)`:''),kind(p));
+   log(me?`스톡에서 ${cname(r.card)} 뽑음`+(r.reds?` (빨간 3 ${r.reds}장 자동 공개)`:''):`${ga(who(p))} 스톡에서 뽑았어요`+(r.reds?` (빨간 3 ${r.reds}장 공개)`:''),kind(p));
    note('스톡',true);sfx('draw');if(r.reds)sfx('red3');
   }
   return done(r);
@@ -713,7 +717,7 @@ async function humanAct(p,a){
   const cc=canastaCount(t);
   const r=await tryAct(p,fn);if(!r.ok)return r;
   const ranks=(r.ranks||[r.rank]).join(' · ');
-  log(me?`${ranks} 멜드 (${r.n}장)`:`${who(p)}가 ${ranks} 멜드 (${r.n}장)`,kind(p));
+  log(me?`${ranks} 멜드 (${r.n}장)`:`${ga(who(p))} ${ranks} 멜드 (${r.n}장)`,kind(p));
   note(`${ranks} 멜드`);sfx(canastaCount(t)>cc?'canasta':'meld');
   return done(r);
  }
@@ -721,14 +725,14 @@ async function humanAct(p,a){
   const id=Number(a.id),c=S.hands[p].find(x=>x.id===id);
   if(!c)return fail('버릴 카드를 한 장 선택하세요');
   const r=await tryAct(p,()=>discard(p,id));if(!r.ok)return r;
-  log(me?`${cname(c)} 버림`:`${who(p)}가 ${cname(c)}을(를) 버렸어요`,kind(p));
+  log(me?`${cname(c)} 버림`:`${ga(who(p))} ${cname(c)}을(를) 버렸어요`,kind(p));
   note(`${cname(c)} 버림`);sfx('discard');
   return done(r);
  }
  if(a.k==='undo'){
   if(!S.snap||S.snap.p!==p)return fail('되돌릴 게 없어요');
   const r=restore();if(!r.ok)return r;
-  log(me?'이번 턴 멜드를 되돌렸어요':`${who(p)}가 이번 턴을 되돌렸어요`,kind(p));
+  log(me?'이번 턴 멜드를 되돌렸어요':`${ga(who(p))} 이번 턴을 되돌렸어요`,kind(p));
   if(p===0)S.sel.clear();render();return r;
  }
  return fail('알 수 없는 동작이에요');
