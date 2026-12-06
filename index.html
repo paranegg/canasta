@@ -15,39 +15,44 @@
 <script>try{var t=JSON.parse(localStorage.getItem("canasta-theme")||"{}"),h=document.documentElement;if(t.table&&t.table!=="green")h.dataset.table=t.table;if(t.back&&t.back!=="teal")h.dataset.back=t.back}catch(e){}</script>
 <link rel="stylesheet" href="./style.css">
 <link rel="stylesheet" href="./fx.css">
+<link rel="stylesheet" href="./layout.css">
 </head>
 <body>
 <div id="app">
  <div id="table">
-  <div id="topbar"><button class="sec" id="bMenu" aria-expanded="false" aria-controls="side">☰ 메뉴</button><div id="tbScore" aria-label="누적 점수"></div></div>
-  <div id="topSeat"></div>
-  <div id="midRow">
+  <div id="tableTop">
+   <div id="deckArea">
+    <button class="sec" id="bMenu" aria-expanded="false" aria-controls="side">☰ 메뉴</button>
+    <div class="pilebox" id="stockBox"><div class="stack clickable" id="stock" role="button" tabindex="0" aria-label="스톡에서 한 장 뽑기"></div><div class="cap" id="stockCap"></div></div>
+    <div class="pilebox" id="pileBox"><div id="pile"><div class="stack clickable" id="pileStack" role="button" tabindex="0" aria-label="버림 더미 가져가기"></div></div><div class="cap" id="pileCap"></div></div>
+   </div>
+   <div id="topSeat"></div>
+   <div id="tbScore" aria-label="누적 점수"></div>
+  </div>
+  <div id="tableMid">
    <div class="sideSeat" id="leftSeat"></div>
-   <div id="centerCol">
-    <section class="meld-lane" id="oppLane" aria-labelledby="oppMeldLbl">
-     <div class="row-label"><b id="oppMeldLbl">상대 팀 멜드</b><span id="oppRed"></span><span class="chip" id="oppInitInfo"></span></div>
-     <div class="melds" id="oppMelds"></div>
-    </section>
-    <div id="mid">
-     <div class="pilebox" id="stockBox"><div class="stack clickable" id="stock" role="button" tabindex="0" aria-label="스톡에서 한 장 뽑기"></div><div class="cap" id="stockCap"></div></div>
-     <div id="status"><div class="turn" id="turnTxt"></div><div class="sub" id="subTxt"></div><div class="sub" id="lastPileTake" aria-live="polite"></div></div>
-     <div class="pilebox" id="pileBox"><div id="pile"><div class="stack clickable" id="pileStack" role="button" tabindex="0" aria-label="버림 더미 가져가기"></div></div><div class="cap" id="pileCap"></div></div>
-    </div>
+   <div id="meldArea">
     <section class="meld-lane" id="ourLane" aria-labelledby="myMeldLbl">
      <div class="row-label"><b id="myMeldLbl">우리 팀 멜드</b><span id="myRed"></span><span class="chip" id="initInfo"></span></div>
      <div class="melds" id="myMelds"></div>
     </section>
+    <section class="meld-lane" id="oppLane" aria-labelledby="oppMeldLbl">
+     <div class="row-label"><b id="oppMeldLbl">상대 팀 멜드</b><span id="oppRed"></span><span class="chip" id="oppInitInfo"></span></div>
+     <div class="melds" id="oppMelds"></div>
+    </section>
    </div>
    <div class="sideSeat" id="rightSeat"></div>
   </div>
-  <div id="hint"></div>
-  <div id="handWrap"><div id="handLabel"></div><div id="hand" aria-labelledby="handLabel"></div></div>
-  <div id="actions">
-   <button id="bDraw">스톡에서 뽑기</button>
-   <button id="bTake">버림 더미 가져가기</button>
-   <button id="bMeld">멜드</button>
-   <button id="bDiscard">버리기</button>
-   <button id="bUndo" class="sec">이번 턴 되돌리기</button>
+  <div id="status"><span class="turn" id="turnTxt"></span><span id="hint"></span><span class="sub" id="subTxt"></span><span class="sub" id="lastPileTake" aria-live="polite"></span></div>
+  <div id="tableBottom">
+   <div id="handWrap"><div id="handLabel"></div><div id="hand" aria-labelledby="handLabel"></div></div>
+   <div id="actions">
+    <button id="bDraw">스톡에서 뽑기</button>
+    <button id="bTake">버림 더미 가져가기</button>
+    <button id="bMeld">멜드</button>
+    <button id="bDiscard">버리기</button>
+    <button id="bUndo" class="sec">이번 턴 되돌리기</button>
+   </div>
   </div>
  </div>
  <aside id="side" inert>
@@ -60,7 +65,7 @@
   </table></div>
   <div id="log"></div>
   <div class="themebox">
-    <label for="tableSel">테이블</label><select id="tableSel"><option value="green">기본 그린</option><option value="navy">딥 네이비</option><option value="wine">와인</option><option value="charcoal">차콜</option></select>
+    <label for="tableSel">테이블</label><select id="tableSel"><option value="green">기본 그린</option><option value="navy">딥 네이비</option><option value="wine">와인</option><option value="charcoal">차콜</option><option value="wood">나무</option></select>
     <label for="backSel">카드 뒷면</label><select id="backSel"><option value="teal">청록</option><option value="navy">남색</option><option value="wine">와인</option><option value="gold">골드</option></select>
    </div>
    <p class="hintline"><b>앱처럼 쓰기</b> 사파리 공유 버튼 → 홈 화면에 추가. 한 번 열어두면 오프라인에서도 실행돼요.</p>

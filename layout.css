@@ -1,0 +1,142 @@
+/* Table layout: draw and discard piles top left, scores top right, both teams' melds as real cards
+   in the middle, a large overlapping hand along the bottom with the step's buttons beside it.
+   Loaded last; replaces the older arrangement in style.css. */
+
+#app #table{
+ --side:clamp(56px,7vw,96px);
+ --cw:clamp(44px,min(5.6vw,9.6vh),78px);--ch:calc(var(--cw)*1.4);
+ --mw:clamp(34px,min(4.4vw,7.4vh),62px);--mh:calc(var(--mw)*1.4);
+ --hand-cw:clamp(58px,min(9.4vw,17vh),124px);
+ display:flex;flex-direction:column;gap:6px;min-height:0;overflow:hidden;
+ padding:calc(10px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));
+}
+
+/* ---- top row ---- */
+#tableTop{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:start;gap:12px;flex:none}
+#deckArea{display:flex;align-items:flex-start;gap:clamp(10px,1.8vw,22px);min-width:0}
+#deckArea #bMenu{align-self:flex-start;white-space:nowrap;min-height:44px;padding:8px 14px;border:1px solid #b5d1bd66;background:#ffffff10;color:#f4f3e9;border-radius:6px;box-shadow:none;font-size:15px}
+#app #table .pilebox{text-align:left}
+#app #table .pilebox .cap{margin-top:6px;font-size:12px;line-height:1.35;color:#d6e9dd;max-width:16ch}
+#app #table #pileBox .cap{max-width:20ch}
+#stockCap{white-space:nowrap}
+#topSeat{justify-self:center}
+#app #table #topSeat .seat{flex-direction:row;gap:8px;padding:6px 10px}
+
+/* score: name, number, and a bar that fills toward the target */
+#app #tbScore{justify-self:end;display:grid;gap:6px;width:min(100%,300px);font-variant-numeric:tabular-nums;white-space:normal}
+#tbScore .sb{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:2px 10px}
+#tbScore .sb-name{font-size:13px;color:#d6e9dd}
+#app #tbScore .sb b{font-size:22px;line-height:1;color:#fcf2db;margin:0}
+#tbScore .bar{grid-column:1/-1;height:6px;border-radius:3px;background:#00000040;overflow:hidden}
+#tbScore .bar i{display:block;height:100%;background:#e6c681;border-radius:inherit;transition:width .6s ease-out}
+#tbScore .sb.opp .bar i{background:#b9c9bf}
+#tbScore .sb-goal{font-size:11px;color:#b8cfc3;text-align:right}
+
+/* ---- middle: seats and melds ---- */
+#tableMid{flex:1;min-height:0;display:grid;grid-template-columns:var(--side) minmax(0,1fr) var(--side);gap:clamp(6px,1.2vw,16px)}
+#app #table .sideSeat{width:auto;padding:0;justify-content:center;align-self:center}
+#meldArea{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-height:0;gap:0}
+#app #table .meld-lane{display:flex;flex-direction:column;min-height:0;min-width:0;padding:0 clamp(8px,1.4vw,20px)}
+#app #table #oppLane{border-left:1px solid #bdd6c14d}
+#app #table .meld-lane .row-label{gap:6px 9px;padding:8px 0;border-top:2px solid #88b29b;font-size:13px;min-height:0}
+#app #table #ourLane .row-label{border-color:#dfc080}
+#app #table .meld-lane .row-label b{font-size:clamp(14px,1.5vw,18px)}
+#app #table .melds{display:flex;flex-wrap:wrap;align-content:flex-start;align-items:flex-start;gap:10px clamp(6px,.8vw,10px);
+ flex:1;min-height:0;overflow:auto;padding:6px 2px 10px;background:none;border:0;border-radius:0;grid-template-columns:none}
+#app #table .empty-melds{color:#b8cfc3;font-size:13px;padding:6px 0}
+
+/* one meld: a column of overlapping cards with its count under it */
+#app #table .mg{display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px;border-radius:6px;border:1px solid transparent;background:none;box-shadow:none;min-height:0}
+#app #table .mg.mine{cursor:pointer}
+#app #table .mg.mine:hover,#app #table .mg.dz-over{border-color:#e6c681;background:#e6c68118;outline:0}
+#app #table .mg.can-red,#app #table .mg.can-blk{box-shadow:none;background:none}
+.meld-cards{position:relative;display:block;width:var(--mw);height:calc(var(--mh) + (var(--n) - 1) * var(--mh) * .3)}
+.meld-cards .card{position:absolute;left:0;top:calc(var(--k,0) * var(--mh) * .3);box-shadow:0 1px 3px #0007}
+.meld-cards.squared .card{box-shadow:1px 1px 0 #d8d2bf,2px 2px 0 #7b837c,3px 3px 0 #d8d2bf,4px 4px 0 #7b837c,5px 6px 6px #0008}
+.mg.can-red .meld-cards.squared .card{outline:2px solid #e57373;outline-offset:1px}
+.mg.can-blk .meld-cards.squared .card{outline:2px solid #cfd8dc;outline-offset:1px}
+.meld-count{font-size:13px;font-weight:700;color:#f4f3e9;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mg.can-red .meld-count{color:#ffb4b4}
+.mg.can-blk .meld-count{color:#e3e9ec}
+/* mini cards inside melds: rank and suit in the corner stay readable while overlapped */
+.meld-cards .mini .corner b{font-size:max(11px,calc(var(--cw) * .3))}
+.meld-cards .mini .corner i{font-size:max(10px,calc(var(--cw) * .26))}
+.meld-cards .mini .ctr{padding-top:calc(var(--mh) * .2)}
+
+/* ---- status line ---- */
+#app #table #status{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:center;gap:2px 14px;min-width:0;max-width:none;text-align:center;flex:none;min-height:24px}
+#app #table #status .turn{font-size:17px;font-weight:700;text-shadow:none}
+#app #table #status #hint{font-size:13.5px;color:#fff6c9;text-shadow:none;min-height:0;display:inline}
+#app #table #status .sub{font-size:12px;margin:0;color:#cfe3d5}
+#app #table #status #subTxt{display:none}
+
+/* ---- bottom: hand and the buttons for this step ---- */
+#tableBottom{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px;flex:none}
+#app #table #handWrap{height:calc(var(--hand-cw) * 1.4 + 30px);padding-top:26px;margin:0;min-width:0}
+#app #table #hand{--cw:var(--hand-cw);--ch:calc(var(--cw)*1.4);justify-content:center;padding-inline:8px}
+#app #table #handLabel{top:2px;left:8px;font-size:13px}
+#app #table #actions{display:flex;flex-direction:column;justify-content:flex-end;gap:8px;padding:0 0 6px;width:clamp(128px,13vw,170px)}
+#app #table #actions button{width:100%;min-height:48px;padding:8px 10px;font-size:15px;border-radius:6px}
+#app #table #actions button[hidden]{display:none}
+
+/* style.css placed these on the old one-row header; put them in this grid's columns */
+#app #table #bMenu{grid-column:auto;grid-row:auto;justify-self:auto}
+#app #table #deckArea{grid-area:1/1/2/2}
+#app #table #topSeat{grid-area:1/2/2/3}
+#app #table #tbScore{grid-area:1/3/2/4}
+#app #table #ourLane{grid-area:auto}
+#app #table #oppLane{grid-area:auto}
+
+/* ---- portrait (phones, tablets held upright) ---- */
+@media (max-aspect-ratio:1/1){
+ #app #table{--cw:clamp(40px,min(11vw,7vh),70px);--mw:clamp(30px,min(8.4vw,5.2vh),48px);--hand-cw:clamp(44px,min(12vw,10vh),96px);gap:4px}
+ #tableTop{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"deck score" "top top"}
+ #app #table #deckArea{grid-area:deck}
+ #app #table #tbScore{grid-area:score;width:min(100%,220px)}
+ #app #table #topSeat{grid-area:top}
+ #tableMid{grid-template-columns:1fr 1fr;grid-template-rows:auto minmax(0,1fr);grid-template-areas:"left right" "melds melds";gap:4px}
+ #leftSeat{grid-area:left}#rightSeat{grid-area:right}
+ #app #table .sideSeat .seat{flex-direction:row;gap:6px}
+ #meldArea{grid-area:melds;grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) minmax(0,1fr)}
+ #app #table #oppLane{order:-1;border-left:0}
+ #app #table .meld-lane{padding:0}
+ #app #table .meld-lane .row-label{padding:5px 0}
+ #tableBottom{grid-template-columns:1fr}
+ #app #table #actions{flex-direction:row;width:auto;padding:0}
+ #app #table #actions button{flex:1;min-height:46px;font-size:14px;padding:6px}
+ #app #table #status #hint{display:none}
+ #deckArea #bMenu{padding:8px 10px}
+}
+@media (max-aspect-ratio:1/1) and (max-width:480px){
+ #app #table .pilebox .cap{max-width:11ch;font-size:11px}
+ #tbScore .sb-name{font-size:12px}
+ #app #tbScore .sb b{font-size:18px}
+}
+
+/* ---- short landscape screens (phones on their side) ---- */
+@media (min-aspect-ratio:1/1) and (max-height:560px){
+ #app #table{--cw:clamp(34px,8vh,52px);--mw:clamp(26px,6vh,38px);--hand-cw:clamp(40px,15vh,72px);gap:2px}
+ #app #table #status{min-height:0}
+ #app #table #status #hint{display:none}
+ #app #table #actions button{min-height:40px;font-size:13px}
+ #app #table #tbScore{width:min(100%,210px);gap:2px}
+ #app #table #tbScore .sb b{font-size:16px}
+ #app #table #tbScore .sb-name{font-size:12px}
+ #app #table #tbScore .bar{height:4px}
+ #app #table .meld-lane .row-label{padding:3px 0;font-size:12px;flex-wrap:nowrap;white-space:nowrap;overflow:hidden}
+ #app #table .meld-lane .row-label b{font-size:13px}
+ #app #table .melds{padding-block:3px 4px;gap:4px 6px}
+ .meld-count{font-size:11px}
+ #app #table #handWrap{padding-top:20px;height:calc(var(--hand-cw) * 1.4 + 22px)}
+}
+
+/* ---- wooden table theme ---- */
+html[data-table=wood]{--bg:#7a5532;--sh:#2a170899;--tile:#86603b;--tb:#d9b98966;--btn:#5c3d22;--modal:#4a311c}
+html[data-table=wood] #table{background-image:repeating-linear-gradient(0deg,#00000000 0 6px,#00000014 6px 7px,#00000000 7px 17px,#ffffff0c 17px 18px,#00000000 18px 29px,#0000000d 29px 31px),var(--noise)}
+html[data-table=wood] #app #table .meld-lane .row-label{border-color:#e8d2a8}
+html[data-table=wood] #tbScore .bar{background:#00000055}
+
+#app #table .chip:empty{display:none}
+/* rank and suit side by side so both show on the visible strip of an overlapped card */
+.meld-cards .mini .corner{display:flex;flex-direction:row;align-items:baseline;gap:1px;line-height:1}
+.meld-cards .card{--cw:var(--mw);--ch:var(--mh);width:var(--mw);height:var(--mh)}
