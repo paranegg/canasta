@@ -125,6 +125,9 @@ function playFlight(){
  if(!target||typeof target.animate!=='function')return;
  const end=target.getBoundingClientRect(),start=move.start;
  const isCard=target.matches('.card,.meld-face');
+ // A meld tile shows its own face card, which is often not the card being added (another suit, or a wild).
+ // So the flying card shrinks and fades into the tile instead of standing in for its face.
+ const intoMeld=target.matches('.meld-face');
  const ghost=document.createElement('div');
  ghost.innerHTML=move.card?cardHTML(move.card):'<div class="back"></div>';
  const el=ghost.firstElementChild;
@@ -138,8 +141,12 @@ function playFlight(){
  const dx=start.left+start.width/2-end.left-end.width/2;
  const dy=start.top+start.height/2-end.top-end.height/2;
  document.body.append(el);
- if(isCard)target.classList.add('flight-arrival');
- const animation=el.animate([
+ if(isCard&&!intoMeld)target.classList.add('flight-arrival');
+ const animation=el.animate(intoMeld?[
+  {transform:`translate3d(${dx}px,${dy}px,0) scale(1.6)`,opacity:1},
+  {transform:'translate3d(0,0,0) scale(1)',opacity:1,offset:.8},
+  {transform:'translate3d(0,0,0) scale(.7)',opacity:0}
+ ]:[
   {transform:`translate3d(${dx}px,${dy}px,0)`},
   {transform:'translate3d(0,0,0)'}
  ],{duration:tempo.move,easing:'cubic-bezier(.32,.12,.24,1)'});
