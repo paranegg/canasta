@@ -27,6 +27,7 @@
 | `index.html` | 화면 뼈대 (메뉴, 시작 화면, 규칙 창) |
 | `style.css` | 기본 디자인 |
 | `fx.css`, `fx.js` | 연출(파티클, 얼음, 조커 반짝임), 테마. 게임 규칙과 분리되어 있어요 |
+| `layout.css` | 테이블 배치(왼쪽 위 더미, 오른쪽 위 점수, 가운데 멜드 카드, 아래 손패와 버튼), 나무 테이블 테마 |
 | `game.js` | 규칙 엔진, AI, 화면 그리기, 입력 처리 |
 | `audio-data.js` | 카드 소리 샘플 (Kenney Casino Audio, CC0) |
 | `sw.js`, `manifest.webmanifest`, `pwa.js` | 앱 설치, 오프라인 지원 |

@@ -135,11 +135,12 @@ function playFlight(){
  el.classList.add('flight-card');
  el.setAttribute('aria-hidden','true');
  const stockCard=$('#stock .back');
- const width=isCard?end.width:(stockCard?.offsetWidth||55);
- const height=isCard?end.height:width*1.4;
- Object.assign(el.style,{width:width+'px',height:height+'px',left:end.left+end.width/2-width/2+'px',top:end.top+end.height/2-height/2+'px'});
- const dx=start.left+start.width/2-end.left-end.width/2;
- const dy=start.top+start.height/2-end.top-end.height/2;
+ const width=isCard?(intoMeld?Math.min(end.width,(target.querySelector('.card')||target).getBoundingClientRect().width||end.width):end.width):(stockCard?.offsetWidth||55);
+ const height=isCard?(intoMeld?width*1.4:end.height):width*1.4;
+ const cx=end.left+end.width/2,cy=intoMeld?end.bottom-height/2:end.top+end.height/2;
+ Object.assign(el.style,{width:width+'px',height:height+'px',left:cx-width/2+'px',top:cy-height/2+'px'});
+ const dx=start.left+start.width/2-cx;
+ const dy=start.top+start.height/2-cy;
  document.body.append(el);
  if(isCard&&!intoMeld)target.classList.add('flight-arrival');
  const animation=el.animate(intoMeld?[
@@ -502,12 +503,21 @@ function meldsHTML(t){
   const face=cards.find(c=>!isWild(c));
   const red=face.s==='H'||face.s==='D';
   const description=rank+' '+cards.length+'장'+(canasta?' · '+type+' 카나스타':'')+(wilds?' · 와일드 '+wilds+'장':'');
-  const nat=cards.length-wilds;
-  const pips=Array.from({length:7},(_,i)=>`<i class="${i<Math.min(nat,7)?'n':i<Math.min(cards.length,7)?'w':''}"></i>`).join('');
   const act=t===0?` role="button" tabindex="0"`:` role="group"`;
-  return `<div class="mg compact${badge}${t===0?' mine':''}" data-rank="${rank}" data-t="${t}"${act} aria-label="${description}${t===0?', 선택한 카드 붙이기':''}" title="${description}">
-   <span class="meld-face${red?' red':''}" aria-hidden="true"><b>${rank}</b><span>${SYM[face.s]}</span></span>
-   <span class="meld-meta" aria-hidden="true"><b>${cards.length}장</b>${canasta?'<small>'+type+'</small>':wilds?'<small>와일드 '+wilds+'</small>':''}<span class="pips">${pips}</span></span>
+  // Real cards: naturals first, wilds last so they stay in full view. A finished canasta is squared up
+  // into one pile showing a red card (natural) or a black card (mixed) on top, as at a real table.
+  let shown;
+  if(canasta){
+   const pick=c=>!isWild(c)&&((c.s==='H'||c.s==='D')===!wilds);
+   const topCard=cards.find(pick)||face;
+   shown=`<span class="meld-cards meld-face squared" style="--n:1">${cardHTML(topCard,'mini',`aria-hidden="true"`).replace(' enter','')}</span>`;
+  }else{
+   const order=[...cards.filter(c=>!isWild(c)),...cards.filter(isWild)];
+   shown=`<span class="meld-cards meld-face" style="--n:${order.length}">${order.map((c,i)=>cardHTML(c,'mini',`aria-hidden="true" style="--k:${i}"`)).join('')}</span>`;
+  }
+  return `<div class="mg${badge}${t===0?' mine':''}" data-rank="${rank}" data-t="${t}"${act} aria-label="${description}${t===0?', 선택한 카드 붙이기':''}" title="${description}">
+   ${shown}
+   <span class="meld-count" aria-hidden="true">${canasta?(wilds?'블랙 ':'레드 '):''}${cards.length}</span>
   </div>`;
  }).join('');
 }
@@ -598,6 +608,9 @@ function render(){
  $('#bMeld').disabled=!(mine&&S.phase==='play'&&S.sel.size>0);
  $('#bDiscard').disabled=!(mine&&S.phase==='play'&&S.sel.size===1);
  $('#bUndo').disabled=!(mine&&S.snap&&S.phase==='play');
+ const playStep=mine&&S.phase==='play';
+ $('#bDraw').hidden=$('#bTake').hidden=playStep;
+ $('#bMeld').hidden=$('#bDiscard').hidden=$('#bUndo').hidden=!playStep;
  $('#stock').style.pointerEvents=mine&&S.phase==='draw'?'auto':'none';
  $('#pileStack').style.pointerEvents=mine&&S.phase==='draw'||(mine&&S.phase==='play')?'auto':'none';
  $('#sMe').textContent=S.score[0];$('#sAi').textContent=S.score[1];
@@ -605,7 +618,11 @@ function render(){
  $('#lMe').textContent=live(0);$('#lAi').textContent=live(1);
  playFlight();
  $('#target').textContent=`${S.target}점 먼저 달성`;
- $('#tbScore').innerHTML=`<span>우리 팀 <b>${S.score[0]}</b></span><span class="goal">목표 ${S.target.toLocaleString('ko-KR')}</span><span>상대 팀 <b>${S.score[1]}</b></span>`;
+ const fmtN=n=>n.toLocaleString('ko-KR'),pct=n=>Math.max(0,Math.min(100,n/S.target*100)).toFixed(1);
+ const us=S.N===2?'나':'우리 팀',them=S.N===2?(S.names?S.names[1]:'AI'):'상대 팀';
+ $('#tbScore').innerHTML=`<div class="sb"><span class="sb-name">${esc(us)}</span><b>${fmtN(S.score[0])}</b><span class="bar" aria-hidden="true"><i style="width:${pct(S.score[0])}%"></i></span></div>
+  <div class="sb opp"><span class="sb-name">${esc(them)}</span><b>${fmtN(S.score[1])}</b><span class="bar" aria-hidden="true"><i style="width:${pct(S.score[1])}%"></i></span></div>
+  <div class="sb-goal">목표 ${fmtN(S.target)}</div>`;
  $('#log').innerHTML=S.log.map(l=>`<div class="${esc(l.k)}">${esc(l.m)}</div>`).join('');$('#log').scrollTop=1e9;
  [...S.hands[0],...S.pile,...Object.values(S.melds[0]).flat(),...Object.values(S.melds[1]).flat()].forEach(c=>SEEN.add(c.id));
  document.dispatchEvent(new CustomEvent('canasta:render'));
