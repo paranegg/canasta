@@ -88,7 +88,7 @@ function onRender(){
  const pile=$('#pile'),fz=!!(pile&&pile.classList.contains('frozen'));
  if(fz&&!prevFrozen){
   const st=$('#pileStack');
-  if(st){const c=center(st);burst(c.x,c.y,{count:14,spread:70,colors:['#d6f2ff','#9ad8f7','#ffffff'],gravity:20});floatText(c.x,c.y-30,'❄ 얼어붙음','ice')}
+  if(st){const c=center(st);burst(c.x,c.y,{count:14,spread:70,colors:['#d6f2ff','#9ad8f7','#ffffff'],gravity:20});floatText(c.x,c.y+10,'❄ 얼어붙음','ice')}
  }
  prevFrozen=fz;
  // fresh deal

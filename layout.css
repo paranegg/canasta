@@ -140,3 +140,11 @@ html[data-table=wood] #tbScore .bar{background:#00000055}
 /* rank and suit side by side so both show on the visible strip of an overlapped card */
 .meld-cards .mini .corner{display:flex;flex-direction:row;align-items:baseline;gap:1px;line-height:1}
 .meld-cards .card{--cw:var(--mw);--ch:var(--mh);width:var(--mw);height:var(--mh)}
+
+/* Home-screen app on iPad/iPhone: the status bar sits over the page and iPadOS fades whatever is
+   right under it, so keep the table's top row a little further down than the bare safe area. */
+@media (display-mode:standalone){
+ #app #table{padding-top:calc(env(safe-area-inset-top) + 26px)}
+}
+/* the pile's "frozen" / "can't take" tag sits inside the pile instead of poking out above it */
+#app #table #pile .badge{top:4px;right:auto;left:50%;transform:translateX(-50%);white-space:nowrap}
