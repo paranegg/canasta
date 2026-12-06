@@ -537,7 +537,7 @@ function seatHTML(p,vertical){
 function render(){
  if(FAST.on)return;
  S.sel=new Set([...S.sel].filter(id=>S.hands[0].some(c=>c.id===id)));
- const handBefore=flight?new Map(Array.from(document.querySelectorAll('#hand .card'),el=>[el.dataset.id,el.getBoundingClientRect().left])):null;
+ const handBefore=new Map(Array.from(document.querySelectorAll('#hand .card'),el=>[el.dataset.id,el.getBoundingClientRect().left]));
  const N=S.N,hand=sortHand(S.hands[0]);
  const focused=document.activeElement&&document.activeElement.closest?document.activeElement.closest('#hand .card'):null;
  const focusId=focused?focused.dataset.id:null;
@@ -1108,9 +1108,34 @@ function applyView(v){
   else if(S.stockN<prev.stock.length)sfx('draw');
   if(Object.keys(S.melds[0]).length+Object.keys(S.melds[1]).length>Object.keys(prev.melds[0]).length+Object.keys(prev.melds[1]).length)sfx('meld');
  }else if(!prev||prev.handNo!==S.handNo){sfx('deal');keepAwake()}
+ if(prev&&prev.handNo===S.handNo&&prev.phase!=='over')queueViewFlight(prev,S);
  render();
  if(S.phase==='over'&&S.result){if(NET.shownResult!==S.handNo){NET.shownResult=S.handNo;setTimeout(showResult,500)}}
  else $('#resultOv').classList.remove('show');
+}
+
+// Guests only get snapshots, so rebuild the card flight for what changed since the last one.
+// Without it cards appeared in place at once and looked like they had turned into other cards.
+function queueViewFlight(a,b){
+ const actor=a.turn,from=id=>actor===0&&$(`#hand [data-id="${id}"]`)?`#hand [data-id="${id}"]`:seatSelector(actor);
+ const ids=h=>new Set(h.map(c=>c.id));
+ // discard
+ if(b.pile.length===a.pile.length+1){const c=b.pile[b.pile.length-1];queueFlight(from(c.id),`#pileStack [data-id="${c.id}"]`,c);return}
+ // pile taken into a meld
+ if(!b.pile.length&&a.pile.length&&b.lastPileTake){
+  const c=b.lastPileTake.card,t=T(b.lastPileTake.p);
+  queueFlight('#pileStack',`.mg[data-t="${t}"][data-rank="${c.r}"] .meld-face`,c);return;
+ }
+ // cards added to a meld
+ for(const t of [0,1])for(const r of Object.keys(b.melds[t])){
+  const old=ids(a.melds[t][r]||[]),added=b.melds[t][r].filter(c=>!old.has(c.id));
+  if(added.length){const c=added.find(x=>!isWild(x))||added[0];queueFlight(from(c.id),`.mg[data-t="${t}"][data-rank="${r}"] .meld-face`,c);return}
+ }
+ // draw from the stock
+ if(b.stockN<a.stock.length){
+  if(actor===0){const had=ids(a.hands[0]),c=b.hands[0].find(x=>!had.has(x.id));if(c){queueFlight('#stock',`#hand [data-id="${c.id}"]`,c);return}}
+  queueFlight('#stock',seatSelector(actor));
+ }
 }
 
 /* --- screens --- */
