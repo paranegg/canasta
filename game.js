@@ -862,8 +862,25 @@ const recentDrag=()=>Date.now()-lastDrag<350;
 
 /* ---------- online play with friends (PeerJS; the host's device holds the game) ---------- */
 const ROOM_PREFIX='canasta-room-',NET_KEY='canasta-net',NAME_KEY='canasta-name';
-// ?peer=host:port points at a self-run PeerServer (used for local testing); otherwise the public PeerJS server.
-const peerOpts=()=>{const q=new URLSearchParams(location.search).get('peer');if(!q)return{};const [host,port]=q.split(':');return{host,port:+port||9000,path:'/myapp',secure:false}};
+/* Network paths. Phones on LTE/5G sit behind carrier NAT, so a direct WebRTC link to a host on
+   another network often fails; a TURN relay carries the traffic then. PeerJS's own public TURN no
+   longer resolves, so we bring our own (Metered free plan). These credentials are public by design:
+   anyone reading the page can see them, and the relay quota is the only thing at stake.
+   ?relay=1 forces every connection through the relay (to check that TURN works).
+   ?peer=host:port points at a self-run PeerServer (used for local testing); otherwise the public PeerJS server. */
+const TURN_USER='ca48fe25100d69ff2c575841',TURN_CRED='sJLMCiNfVzAgggie';
+const ICE_SERVERS=[
+ {urls:'stun:stun.l.google.com:19302'},
+ {urls:'stun:stun.relay.metered.ca:80'},
+ {urls:['turn:global.relay.metered.ca:80','turn:global.relay.metered.ca:80?transport=tcp','turn:global.relay.metered.ca:443','turns:global.relay.metered.ca:443?transport=tcp'],username:TURN_USER,credential:TURN_CRED},
+];
+const peerOpts=()=>{
+ const q=new URLSearchParams(location.search);
+ const o={config:{iceServers:ICE_SERVERS,iceTransportPolicy:q.get('relay')==='1'?'relay':'all'}};
+ const local=q.get('peer');
+ if(local){const [host,port]=local.split(':');Object.assign(o,{host,port:+port||9000,path:'/myapp',secure:false})}
+ return o;
+};
 Object.assign(NET,{peer:null,code:'',players:[],conn:null,seat:0,token:'',pending:new Map(),askSeq:0,inGame:false,lobby:null,attempt:0,retryT:null,queued:false,shownResult:-1,leaving:false});
 const seatLabel=(seat,you,N)=>{const r=(seat-you+N)%N;return N===4?['나','상대 A','파트너','상대 B'][r]:['나','상대'][r]};
 const seatOrder=N=>N===4?[0,2,1,3]:[0,1];
@@ -877,7 +894,17 @@ function readName(){
  try{localStorage.setItem(NAME_KEY,n)}catch(_){}
  return n;
 }
-function peerError(e){return e&&e.type==='peer-unavailable'?'해당 코드의 방을 찾을 수 없어요':e&&e.type==='network'||e&&e.type==='server-error'?'연결 서버에 닿지 못했어요. 인터넷 연결을 확인해 주세요':'연결 오류: '+(e&&e.type||'알 수 없음')}
+const SERVER_ERRORS=['network','server-error','socket-error','socket-closed'];
+const SERVER_FAIL='접속 서버에 닿지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요';
+const P2P_FAIL='방장 기기까지 연결 통로를 만들지 못했어요. 중계 서버도 응답하지 않았어요. 잠시 뒤 다시 시도하거나 같은 와이파이에서 해 보세요';
+function peerError(e,role){
+ const t=e&&e.type;
+ if(t==='peer-unavailable')return '해당 코드의 방을 찾을 수 없어요. 코드가 맞는지, 방장이 아직 방 화면에 있는지 확인해 주세요';
+ if(SERVER_ERRORS.includes(t))return SERVER_FAIL;
+ if(t==='browser-incompatible')return '이 브라우저는 온라인 대전을 지원하지 않아요. 최신 크롬이나 사파리로 열어 주세요';
+ if(t==='webrtc'||t==='negotiation-failed')return P2P_FAIL;
+ return (role==='host'?'방을 만들지 못했어요':'연결 오류')+' ('+(t||'알 수 없음')+')';
+}
 
 /* --- host --- */
 function netHost(saved){
@@ -895,7 +922,7 @@ function netHost(saved){
    NET.retryT=setTimeout(()=>netHost(saved),3000);return;
   }
   if(NET.role==='host'&&e.type==='peer-unavailable')return;
-  if(NET.role!=='host'){netMsg(peerError(e));peer.destroy()}
+  if(NET.role!=='host'){netMsg(peerError(e,'host'));peer.destroy()}
  });
  peer.on('disconnected',()=>{if(!peer.destroyed)try{peer.reconnect()}catch(_){}});
  peer.on('open',()=>{
@@ -1058,26 +1085,35 @@ function netJoin(code,token,attempt=0){
  if(typeof Peer!=='function'){netMsg('온라인 기능을 불러오지 못했어요');return}
  clearTimeout(NET.retryT);
  const name=readName();if(!name)return;
- if(!attempt)netMsg('방에 들어가는 중…');
+ const joined=NET.role==='client';   // false on the very first join from the title screen
+ netMsg(joined?(attempt?'':'방에 들어가는 중…'):attempt?'연결이 안 돼서 한 번 더 시도하는 중…':'방에 들어가는 중…');
+ if(NET.peer&&!NET.peer.destroyed&&NET.role!=='host')try{NET.peer.destroy()}catch(_){}
  const peer=new Peer(peerOpts());
  NET.peer=peer;NET.leaving=false;
- let over=false;
+ let over=false,stage='server';      // server → host → joined: which step failed decides the message
  const failed=(msg,retry)=>{
   if(over||NET.peer!==peer)return;over=true;clearTimeout(timer);
   try{peer.destroy()}catch(_){}
   NET.conn=null;
-  if(retry&&NET.role==='client'&&!NET.leaving&&attempt<6){
-   toast('방장에게 다시 연결하는 중…',true);
-   NET.retryT=setTimeout(()=>netJoin(code,NET.token,attempt+1),Math.min(1500*(attempt+1),7000));return;
+  const inRoom=NET.role==='client';
+  if(retry&&!NET.leaving&&attempt<(inRoom?6:1)){   // first join: one automatic retry
+   if(inRoom)toast('방장에게 다시 연결하는 중…',true);else netMsg('연결이 안 돼서 한 번 더 시도하는 중…');
+   NET.retryT=setTimeout(()=>netJoin(code,NET.token||token,attempt+1),Math.min(1500*(attempt+1),7000));return;
   }
   leaveRoom(msg);
+  if(!inRoom)$('#netCode').value=code;   // keep the code so 입장 can be pressed again
  };
- const timer=setTimeout(()=>failed('방장에게 연결하지 못했어요. 방 코드를 확인해 주세요',true),12000);
- peer.on('error',e=>failed(peerError(e),NET.role==='client'));
+ const stageFail=()=>stage==='server'?SERVER_FAIL:stage==='host'?P2P_FAIL:'방장에게 연결하지 못했어요. 방 코드로 다시 입장해 주세요';
+ const timer=setTimeout(()=>failed(stageFail(),true),15000);
+ peer.on('error',e=>{
+  if(e.type==='peer-unavailable'){failed(peerError(e),NET.role==='client');return}
+  failed(stage==='host'&&!SERVER_ERRORS.includes(e.type)?P2P_FAIL:peerError(e),true);
+ });
  peer.on('open',()=>{
+  stage='host';
   const conn=peer.connect(ROOM_PREFIX+code,{reliable:true,serialization:'json'});
   NET.conn=conn;
-  conn.on('open',()=>conn.send({type:'join',name,token:token||''}));
+  conn.on('open',()=>{stage='joined';conn.send({type:'join',name,token:token||''})});
   conn.on('data',m=>{
    if(over||!m)return;
    if(m.type==='err'){failed(m.msg,false);return}
@@ -1092,8 +1128,8 @@ function netJoin(code,token,attempt=0){
     $('#askYes').onclick=()=>answer(true);$('#askNo').onclick=()=>answer(false);
    }
   });
-  conn.on('close',()=>failed('방장과의 연결이 끊겼어요',true));
-  conn.on('error',()=>failed('방장과의 연결이 끊겼어요',true));
+  const lost=()=>failed(stage==='joined'?'방장과의 연결이 끊겼어요':P2P_FAIL,true);
+  conn.on('close',lost);conn.on('error',lost);
  });
 }
 NET.send=m=>{if(NET.conn&&NET.conn.open)NET.conn.send(m);else toast('방장과 연결되어 있지 않아요')};

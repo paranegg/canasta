@@ -1,6 +1,6 @@
 // Service worker: network-first (always the newest version when online), cached copy when offline.
 // Bump VERSION when you want old caches to be dropped.
-const VERSION='2026-12-06-2';
+const VERSION='2026-12-06-3';
 const CACHE='canasta-'+VERSION;
 const CORE=['./','index.html','style.css','fx.css','audio-data.js','game.js','fx.js','pwa.js','manifest.webmanifest','canasta-touch-icon.png','icon-192.png','icon-512.png','vendor/peerjs.min.js'];
 
