@@ -879,25 +879,74 @@ const recentDrag=()=>Date.now()-lastDrag<350;
 
 /* ---------- online play with friends (PeerJS; the host's device holds the game) ---------- */
 const ROOM_PREFIX='canasta-room-',NET_KEY='canasta-net',NAME_KEY='canasta-name';
-/* Network paths. Phones on LTE/5G sit behind carrier NAT, so a direct WebRTC link to a host on
-   another network often fails; a TURN relay carries the traffic then. PeerJS's own public TURN no
-   longer resolves, so we bring our own (Metered free plan). These credentials are public by design:
-   anyone reading the page can see them, and the relay quota is the only thing at stake.
-   ?relay=1 forces every connection through the relay (to check that TURN works).
-   ?peer=host:port points at a self-run PeerServer (used for local testing); otherwise the public PeerJS server. */
-const TURN_USER='ca48fe25100d69ff2c575841',TURN_CRED='sJLMCiNfVzAgggie';
-const ICE_SERVERS=[
- {urls:'stun:stun.l.google.com:19302'},
- {urls:'stun:stun.relay.metered.ca:80'},
- {urls:['turn:global.relay.metered.ca:80','turn:global.relay.metered.ca:80?transport=tcp','turn:global.relay.metered.ca:443','turns:global.relay.metered.ca:443?transport=tcp'],username:TURN_USER,credential:TURN_CRED},
+// Network (ICE). An empty path means this static build has no TURN issuer.
+// See TURN.md before enabling a same-origin HTTPS endpoint. Never embed keys.
+const TURN_CREDENTIALS_PATH = '';
+const RELAY_UNAVAILABLE = '중계 전용 연결을 사용할 수 없어요. 주소에서 relay=1을 지우고 다시 시도해 주세요.';
+const STUN_SERVERS = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun.relay.metered.ca:80' },
 ];
-const peerOpts=()=>{
- const q=new URLSearchParams(location.search);
- const o={config:{iceServers:ICE_SERVERS,iceTransportPolicy:q.get('relay')==='1'?'relay':'all'}};
- const local=q.get('peer');
- if(local){const [host,port]=local.split(':');Object.assign(o,{host,port:+port||9000,path:'/myapp',secure:false})}
- return o;
-};
+
+// Only accept plain TURN hostnames, optional ports and WebRTC transports.
+function validTurnUrl(url) {
+  if (typeof url !== 'string') return false;
+  const match = /^turns?:[a-z0-9.-]+(?::([0-9]{1,5}))?(?:\?transport=(?:tcp|udp))?$/i.exec(url);
+  return !!match && (!match[1] || (+match[1] > 0 && +match[1] <= 65535));
+}
+
+async function loadTurnServers() {
+  if (!TURN_CREDENTIALS_PATH || location.protocol !== 'https:') return [];
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4000);
+  try {
+    const url = new URL(TURN_CREDENTIALS_PATH, location.origin);
+    if (!TURN_CREDENTIALS_PATH.startsWith('/') || url.origin !== location.origin ||
+        url.username || url.password || url.search || url.hash) return [];
+    const response = await fetch(url, {
+      method: 'POST', mode: 'same-origin', credentials: 'same-origin',
+      redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store',
+      signal: controller.signal,
+    });
+    if (!response.ok) return [];
+    const { iceServers, expiresAt } = await response.json();
+    const ttl = expiresAt - Date.now();
+    if (!Number.isSafeInteger(expiresAt) || ttl < 60000 || ttl > 48 * 3600000 ||
+        !Array.isArray(iceServers)) return [];
+    const servers = [];
+    for (const server of iceServers) {
+      if (!server || typeof server.username !== 'string' || !server.username.trim() ||
+          typeof server.credential !== 'string' || !server.credential.trim()) continue;
+      const urls = [server.urls].flat().filter(validTurnUrl);
+      if (urls.length) servers.push({ urls, username: server.username, credential: server.credential });
+    }
+    return servers;
+  } catch {
+    return []; // Preserve direct connections without logging a sensitive response.
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function peerOptions() {
+  const q = new URLSearchParams(location.search);
+  const relayOnly = q.get('relay') === '1';
+  const turn = await loadTurnServers();
+  if (relayOnly && !turn.length) return null;
+  const opts = { config: {
+    iceServers: [...STUN_SERVERS, ...turn],
+    iceTransportPolicy: relayOnly ? 'relay' : 'all',
+  } };
+  // Keep support for a local PeerServer with ?peer=127.0.0.1:9000.
+  const local = q.get('peer');
+  if (local) {
+    const [host, port] = local.split(':');
+    Object.assign(opts, { host, port: Number(port) || 9000, path: '/myapp', secure: false });
+  }
+  return opts;
+}
+// End ICE configuration.
+let peerAttempt = 0;
 Object.assign(NET,{peer:null,code:'',players:[],conn:null,seat:0,token:'',pending:new Map(),askSeq:0,inGame:false,lobby:null,attempt:0,retryT:null,queued:false,shownResult:-1,leaving:false});
 const seatLabel=(seat,you,N)=>{const r=(seat-you+N)%N;return N===4?['나','상대 A','파트너','상대 B'][r]:['나','상대'][r]};
 const seatOrder=N=>N===4?[0,2,1,3]:[0,1];
@@ -913,7 +962,7 @@ function readName(){
 }
 const SERVER_ERRORS=['network','server-error','socket-error','socket-closed'];
 const SERVER_FAIL='접속 서버에 닿지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요';
-const P2P_FAIL='방장 기기까지 연결 통로를 만들지 못했어요. 중계 서버도 응답하지 않았어요. 잠시 뒤 다시 시도하거나 같은 와이파이에서 해 보세요';
+const P2P_FAIL='방장 기기에 연결하지 못했어요. 서로 다른 네트워크에서는 중계 서버가 필요할 수 있어요. 같은 와이파이에서 다시 시도해 보세요.';
 function peerError(e,role){
  const t=e&&e.type;
  if(t==='peer-unavailable')return '해당 코드의 방을 찾을 수 없어요. 코드가 맞는지, 방장이 아직 방 화면에 있는지 확인해 주세요';
@@ -924,12 +973,16 @@ function peerError(e,role){
 }
 
 /* --- host --- */
-function netHost(saved){
+async function netHost(saved){
  if(typeof Peer!=='function'){netMsg('온라인 기능을 불러오지 못했어요');return}
  clearTimeout(NET.retryT);
  const code=saved?saved.code:String(crypto.getRandomValues(new Uint32Array(1))[0]%100000000).padStart(8,'0');
  netMsg(saved?'이전 방을 다시 여는 중…':'방을 만드는 중…');
- const peer=new Peer(ROOM_PREFIX+code,peerOpts());
+ const attemptId = ++peerAttempt;
+ const opts = await peerOptions();
+ if (attemptId !== peerAttempt) return;
+ if (!opts) { netMsg(RELAY_UNAVAILABLE); return; }
+ const peer=new Peer(ROOM_PREFIX+code,opts);
  NET.peer=peer;
  peer.on('error',e=>{
   if(e.type==='unavailable-id'){
@@ -1098,14 +1151,18 @@ NET.backToLobby=()=>{
 };
 
 /* --- guest --- */
-function netJoin(code,token,attempt=0){
+async function netJoin(code,token,attempt=0){
  if(typeof Peer!=='function'){netMsg('온라인 기능을 불러오지 못했어요');return}
  clearTimeout(NET.retryT);
  const name=readName();if(!name)return;
  const joined=NET.role==='client';   // false on the very first join from the title screen
  netMsg(joined?(attempt?'':'방에 들어가는 중…'):attempt?'연결이 안 돼서 한 번 더 시도하는 중…':'방에 들어가는 중…');
  if(NET.peer&&!NET.peer.destroyed&&NET.role!=='host')try{NET.peer.destroy()}catch(_){}
- const peer=new Peer(peerOpts());
+ const attemptId = ++peerAttempt;
+ const opts = await peerOptions();
+ if (attemptId !== peerAttempt) return;
+ if (!opts) { leaveRoom(RELAY_UNAVAILABLE); return; }
+ const peer=new Peer(opts);
  NET.peer=peer;NET.leaving=false;
  let over=false,stage='server';      // server → host → joined: which step failed decides the message
  const failed=(msg,retry)=>{
@@ -1218,6 +1275,7 @@ function renderLobby(){
  $('#lbSeats').querySelectorAll('.seat-move').forEach(b=>b.onclick=()=>moveSeat(b.dataset.token));
 }
 function leaveRoom(msg){
+ peerAttempt++;
  NET.leaving=true;clearTimeout(NET.retryT);
  for(const p of NET.players)if(p.conn)try{p.conn.close()}catch(_){}
  try{NET.peer&&NET.peer.destroy()}catch(_){}
@@ -1280,8 +1338,11 @@ function openTitle(){
  $('#startOv').classList.add('show');
  (resume.hidden?$('#bStart'):resume).focus({preventScroll:true});
 }
-$('#bBack').onclick=()=>{$('#startOv').classList.remove('show')};
+$('#bBack').onclick=()=>{
+ peerAttempt++;
+ $('#startOv').classList.remove('show')};
 $('#bResume').onclick=()=>{
+ peerAttempt++;
  if(AIRUN){toast('AI 턴이 끝나면 이어할 수 있어요');return}
  ac();$('#startOv').classList.remove('show');
  if(!resumeGame()){toast('저장된 게임을 불러오지 못했어요');openTitle()}
@@ -1297,6 +1358,7 @@ try{
  }
 }catch(_){}
 $('#bStart').onclick=()=>{
+ peerAttempt++;
  if(AIRUN){toast('AI 턴이 끝나면 새 게임을 시작할 수 있어요');return}
  ac();$('#startOv').classList.remove('show');
  try{localStorage.setItem('canasta-settings',JSON.stringify(Object.fromEntries(settingIds.map(id=>[id,$('#'+id).value]))))}catch(_){}
